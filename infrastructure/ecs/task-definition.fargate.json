@@ -30,7 +30,7 @@
         { "name": "READINESS_TIMEOUT_MS", "value": "5000" },
         { "name": "S3_BUCKET_NAME", "value": "rafter-user-media-prod" },
         { "name": "SES_ENABLED", "value": "false" },
-        { "name": "FRONTEND_ORIGIN", "value": "https://rafter.yourdomain.com" },
+        { "name": "FRONTEND_ORIGIN", "value": "https://rafter-xi.vercel.app,http://localhost:3000" },
         { "name": "SUPABASE_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co" },
         { "name": "SUPABASE_JWKS_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co/auth/v1/.well-known/jwks.json" }
       ],

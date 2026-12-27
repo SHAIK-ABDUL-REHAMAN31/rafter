@@ -30,7 +30,7 @@
         { "name": "S3_DOWNLOAD_URL_TTL_SECONDS", "value": "300" },
         { "name": "SES_ENABLED", "value": "false" },
         { "name": "SES_FROM_EMAIL", "value": "team.rafter@gmail.com" },
-        { "name": "FRONTEND_ORIGIN", "value": "https://rafter.yourdomain.com" },
+        { "name": "FRONTEND_ORIGIN", "value": "https://rafter-xi.vercel.app,http://localhost:3000" },
         { "name": "SUPABASE_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co" },
         { "name": "SUPABASE_JWKS_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co/auth/v1/.well-known/jwks.json" }
       ],

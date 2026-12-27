@@ -11,6 +11,7 @@ on:
       - main
     paths:
       - "backend/**"
+      - "infrastructure/ecs/task-definition.ec2.json"
       - ".github/workflows/backend-deploy.yml"
 
 concurrency:

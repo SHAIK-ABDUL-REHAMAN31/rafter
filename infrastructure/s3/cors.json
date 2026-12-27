@@ -3,7 +3,7 @@
     "AllowedHeaders": ["Content-Type", "Content-Length"],
     "AllowedMethods": ["PUT", "GET", "HEAD"],
     "AllowedOrigins": [
-      "https://rafter.yourdomain.com",
+      "https://rafter-xi.vercel.app",
       "http://localhost:3000"
     ],
     "ExposeHeaders": ["ETag"],
