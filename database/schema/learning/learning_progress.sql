@@ -1,0 +1,1 @@
+﻿-- Schema definition placeholder for learning_progress.sql

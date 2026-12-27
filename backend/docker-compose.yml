@@ -1,0 +1,15 @@
+# Local development Docker Compose (do NOT use as production secret manager)
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: rafter-backend-local
+    ports:
+      - "4000:4000"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: development
+      PORT: "4000"
+    restart: unless-stopped

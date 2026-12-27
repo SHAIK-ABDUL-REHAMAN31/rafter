@@ -1,0 +1,1 @@
+﻿-- Schema definition placeholder for student_profiles.sql

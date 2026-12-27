@@ -1,0 +1,1 @@
+﻿-- Schema definition placeholder for interview_processes.sql

@@ -1,0 +1,12 @@
+[
+  {
+    "AllowedHeaders": ["Content-Type", "Content-Length"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedOrigins": [
+      "https://rafter.yourdomain.com",
+      "http://localhost:3000"
+    ],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 300
+  }
+]

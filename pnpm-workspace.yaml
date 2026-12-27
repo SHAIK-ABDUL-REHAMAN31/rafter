@@ -1,0 +1,5 @@
+packages:
+  - "frontendv1"
+  - "backend"
+  - "admin"
+  - "shared/*"

@@ -1,0 +1,509 @@
+openapi: 3.1.0
+info:
+  title: RAFTER Backend API
+  version: 1.0.0
+  description: Modular monolith REST API for RAFTER (Express + TypeScript + Prisma + Supabase Auth).
+servers:
+  - url: http://localhost:4000
+    description: Local development
+  - url: https://api.rafter.yourdomain.com
+    description: Production
+security:
+  - bearerAuth: []
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Supabase Auth access token (query-string tokens are rejected with 401).
+  parameters:
+    Limit:
+      name: limit
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      schema:
+        type: string
+      description: Opaque base64url cursor returned by page.nextCursor.
+  schemas:
+    PageMeta:
+      type: object
+      required: [nextCursor, hasMore]
+      properties:
+        nextCursor:
+          type: [string, "null"]
+        hasMore:
+          type: boolean
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message, requestId]
+          properties:
+            code:
+              type: string
+              example: VALIDATION_ERROR
+            message:
+              type: string
+            requestId:
+              type: string
+            details:
+              type: array
+              items:
+                type: object
+                properties:
+                  field:
+                    type: string
+                  message:
+                    type: string
+  responses:
+    Unauthorized:
+      description: Missing, invalid, or expired Bearer token
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    Forbidden:
+      description: Insufficient role, ownership, visibility, or block rule violation
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    ValidationError:
+      description: Request validation failed
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    RateLimited:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+paths:
+  /health:
+    get:
+      summary: Process liveness check
+      security: []
+      responses:
+        "200":
+          description: Process alive
+  /ready:
+    get:
+      summary: Bounded PostgreSQL readiness check
+      security: []
+      responses:
+        "200":
+          description: Ready
+        "503":
+          description: Database unavailable
+  /api/v1:
+    get:
+      summary: API version info
+      security: []
+      responses:
+        "200":
+          description: Version metadata
+  /api/v1/me:
+    get:
+      summary: Get authenticated user profile and settings
+      responses:
+        "200": { description: Authenticated user profile }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    patch:
+      summary: Update authenticated user profile (avatar/cover keys must belong to caller)
+      responses:
+        "200": { description: Updated profile }
+        "400": { $ref: "#/components/responses/ValidationError" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/me/settings:
+    patch:
+      summary: Update notification and privacy settings
+      responses:
+        "200": { description: Updated settings }
+  /api/v1/me/deactivate:
+    post:
+      summary: Soft-deactivate the caller's account
+      responses:
+        "200": { description: Account deactivated }
+  /api/v1/profiles/check-username:
+    get:
+      summary: Check username availability (strict rate limit)
+      security: []
+      responses:
+        "200": { description: Availability status }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/profiles/{username}:
+    get:
+      summary: View public/allowed profile by username or UUID
+      security: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        "200": { description: Profile }
+        "403": { $ref: "#/components/responses/Forbidden" }
+        "404": { description: Not found }
+  /api/v1/profiles/{username}/posts:
+    get:
+      summary: List visible posts by a profile
+      security: []
+      parameters:
+        - name: username
+          in: path
+          required: true
+          schema: { type: string }
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200": { description: Paginated posts }
+  /api/v1/feed:
+    get:
+      summary: Cursor-paginated feed excluding deleted posts and blocked users
+      parameters:
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200": { description: Paginated feed }
+  /api/v1/posts:
+    post:
+      summary: Create post (media s3Key must match uploads/post_media/{userId}/)
+      responses:
+        "201": { description: Created post }
+        "403": { $ref: "#/components/responses/Forbidden" }
+  /api/v1/posts/{postId}:
+    get:
+      summary: Fetch accessible post by ID
+      security: []
+      responses:
+        "200": { description: Post }
+    patch:
+      summary: Edit own post
+      responses:
+        "200": { description: Updated post }
+    delete:
+      summary: Soft-delete own post
+      responses:
+        "204": { description: Deleted }
+  /api/v1/posts/{postId}/reactions:
+    get:
+      summary: List reactions for a post
+      security: []
+      responses:
+        "200": { description: Reaction summary/list }
+  /api/v1/posts/{postId}/reaction:
+    put:
+      summary: Add or update reaction ({ reactionType: LIKE|CELEBRATE|INSIGHTFUL|SUPPORT })
+      responses:
+        "200": { description: Upserted reaction }
+    delete:
+      summary: Remove caller's reaction
+      responses:
+        "204": { description: Removed }
+  /api/v1/posts/{postId}/comments:
+    get:
+      summary: List comments with cursor pagination
+      security: []
+      responses:
+        "200": { description: Paginated comments }
+    post:
+      summary: Add comment or reply
+      responses:
+        "201": { description: Created comment }
+  /api/v1/comments/{commentId}:
+    patch:
+      summary: Edit own comment
+      responses:
+        "200": { description: Updated comment }
+    delete:
+      summary: Soft-delete own comment
+      responses:
+        "204": { description: Deleted }
+  /api/v1/connections:
+    get:
+      summary: List accepted connections
+      responses:
+        "200": { description: Paginated connections }
+  /api/v1/connections/requests:
+    post:
+      summary: Send connection request
+      responses:
+        "201": { description: Request created }
+  /api/v1/connections/requests/incoming:
+    get:
+      summary: List incoming pending requests
+      responses:
+        "200": { description: Paginated incoming requests }
+  /api/v1/connections/requests/outgoing:
+    get:
+      summary: List outgoing pending requests
+      responses:
+        "200": { description: Paginated outgoing requests }
+  /api/v1/connections/requests/{requestId}/accept:
+    post:
+      summary: Accept pending request (recipient only)
+      responses:
+        "200": { description: Accepted }
+  /api/v1/connections/requests/{requestId}/reject:
+    post:
+      summary: Reject pending request (recipient only)
+      responses:
+        "200": { description: Rejected }
+  /api/v1/connections/{userId}:
+    delete:
+      summary: Disconnect or cancel outgoing request
+      responses:
+        "204": { description: Removed }
+  /api/v1/companies:
+    post:
+      summary: Create company profile (logoKey must belong to caller)
+      responses:
+        "201": { description: Created company }
+  /api/v1/companies/{companyId}:
+    get:
+      summary: Get company by UUID or slug
+      security: []
+      responses:
+        "200": { description: Company }
+    patch:
+      summary: Update company (company member only)
+      responses:
+        "200": { description: Updated company }
+  /api/v1/companies/{companyId}/members:
+    post:
+      summary: Add company member (company admin only)
+      responses:
+        "200": { description: Member added }
+  /api/v1/jobs:
+    get:
+      summary: List and filter published jobs
+      security: []
+      responses:
+        "200": { description: Paginated jobs }
+    post:
+      summary: Create draft job (company member only)
+      responses:
+        "201": { description: Draft job }
+  /api/v1/jobs/{jobId}:
+    get:
+      summary: Get job detail
+      security: []
+      responses:
+        "200": { description: Job }
+    patch:
+      summary: Update job (owner/member only)
+      responses:
+        "200": { description: Updated job }
+  /api/v1/jobs/{jobId}/publish:
+    post:
+      summary: Publish job
+      responses:
+        "200": { description: Published }
+  /api/v1/jobs/{jobId}/close:
+    post:
+      summary: Close job
+      responses:
+        "200": { description: Closed }
+  /api/v1/jobs/{jobId}/report:
+    post:
+      summary: Report a fraudulent/harmful job
+      responses:
+        "201": { description: Report recorded }
+  /api/v1/jobs/{jobId}/applications:
+    post:
+      summary: Apply to published job
+      responses:
+        "201": { description: Application submitted }
+    get:
+      summary: List job applications (recruiter/owner only)
+      responses:
+        "200": { description: Paginated applications }
+  /api/v1/me/applications:
+    get:
+      summary: List caller's job applications
+      responses:
+        "200": { description: Paginated applications }
+  /api/v1/applications/{applicationId}/status:
+    patch:
+      summary: Update application status (applicant withdraw or recruiter update)
+      responses:
+        "200": { description: Updated application }
+  /api/v1/applications/{applicationId}/resume:
+    get:
+      summary: Get short-lived presigned resume download URL (applicant or recruiter only)
+      responses:
+        "200": { description: Signed download URL }
+  /api/v1/notifications:
+    get:
+      summary: List caller's notifications with unreadCount
+      responses:
+        "200": { description: Paginated notifications }
+  /api/v1/notifications/{notificationId}/read:
+    patch:
+      summary: Mark single notification read
+      responses:
+        "200": { description: Updated notification }
+  /api/v1/notifications/read-all:
+    post:
+      summary: Mark all notifications read ({ markedCount })
+      responses:
+        "200": { description: Marked count }
+  /api/v1/conversations:
+    post:
+      summary: Create or fetch direct/group conversation
+      responses:
+        "201": { description: Conversation }
+    get:
+      summary: List caller's conversations
+      responses:
+        "200": { description: Paginated conversations }
+  /api/v1/conversations/{conversationId}/messages:
+    get:
+      summary: List conversation messages (member only)
+      responses:
+        "200": { description: Paginated messages }
+    post:
+      summary: Send message (per-user & per-conversation rate limits)
+      responses:
+        "201": { description: Created message }
+        "429": { $ref: "#/components/responses/RateLimited" }
+  /api/v1/conversations/{conversationId}/read:
+    post:
+      summary: Update read cursor timestamp
+      responses:
+        "200": { description: Updated cursor }
+  /api/v1/messages/{messageId}:
+    patch:
+      summary: Edit own message
+      responses:
+        "200": { description: Updated message }
+    delete:
+      summary: Soft-delete own message
+      responses:
+        "204": { description: Deleted }
+  /api/v1/uploads/presign:
+    post:
+      summary: Issue short-lived presigned S3 PUT URL with MIME/extension/size checks
+      responses:
+        "201": { description: Presigned URL and uploadId }
+  /api/v1/uploads/complete:
+    post:
+      summary: Verify S3 object metadata via HeadObject and finalize upload
+      responses:
+        "200": { description: Completed upload }
+  /api/v1/uploads/{uploadId}/download-url:
+    get:
+      summary: Issue short-lived presigned S3 GET URL (owner only)
+      responses:
+        "200": { description: Signed download URL }
+  /api/v1/uploads/{uploadId}:
+    delete:
+      summary: Delete upload from S3 and mark record deleted (owner/admin)
+      responses:
+        "204": { description: Deleted }
+  /api/v1/events:
+    post:
+      summary: Create draft event
+      responses:
+        "201": { description: Draft event }
+    get:
+      summary: List published events
+      security: []
+      responses:
+        "200": { description: Paginated events }
+  /api/v1/events/{eventId}:
+    get:
+      summary: Get event detail
+      security: []
+      responses:
+        "200": { description: Event }
+    patch:
+      summary: Update event (creator/admin only)
+      responses:
+        "200": { description: Updated event }
+  /api/v1/events/{eventId}/publish:
+    post:
+      summary: Publish event
+      responses:
+        "200": { description: Published event }
+  /api/v1/events/{eventId}/registrations:
+    post:
+      summary: Register for event (capacity-checked)
+      responses:
+        "200": { description: Registered }
+    delete:
+      summary: Cancel registration
+      responses:
+        "200": { description: Cancelled }
+  /api/v1/courses:
+    post:
+      summary: Create draft course
+      responses:
+        "201": { description: Draft course }
+    get:
+      summary: List published courses
+      security: []
+      responses:
+        "200": { description: Paginated courses }
+  /api/v1/courses/{courseId}:
+    get:
+      summary: Get course detail
+      security: []
+      responses:
+        "200": { description: Course }
+    patch:
+      summary: Update course (creator/admin only)
+      responses:
+        "200": { description: Updated course }
+  /api/v1/courses/{courseId}/publish:
+    post:
+      summary: Publish course
+      responses:
+        "200": { description: Published course }
+  /api/v1/blocks:
+    get:
+      summary: List users blocked by caller
+      responses:
+        "200": { description: Block list }
+  /api/v1/blocks/{userId}:
+    post:
+      summary: Block a user
+      responses:
+        "201": { description: Blocked }
+    delete:
+      summary: Unblock a user
+      responses:
+        "204": { description: Unblocked }
+  /api/v1/reports:
+    post:
+      summary: Submit safety report (targetType, targetId, reason)
+      responses:
+        "201": { description: Report submitted }
+  /api/v1/admin/reports:
+    get:
+      summary: List moderation reports (MODERATOR/ADMIN)
+      responses:
+        "200": { description: Paginated reports }
+  /api/v1/admin/reports/{reportId}:
+    patch:
+      summary: Update report status (MODERATOR/ADMIN)
+      responses:
+        "200": { description: Updated report }
+  /api/v1/admin/audit-events:
+    get:
+      summary: List audit trail events (ADMIN only)
+      responses:
+        "200": { description: Paginated audit events }

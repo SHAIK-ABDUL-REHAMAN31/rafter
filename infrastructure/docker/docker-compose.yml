@@ -1,0 +1,2 @@
+services:
+  # Define frontend, backend, admin, and worker services here.

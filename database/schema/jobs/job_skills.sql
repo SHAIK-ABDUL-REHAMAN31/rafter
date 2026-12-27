@@ -1,0 +1,1 @@
+﻿-- Schema definition placeholder for job_skills.sql

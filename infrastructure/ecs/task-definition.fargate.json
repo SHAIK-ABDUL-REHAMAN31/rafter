@@ -1,0 +1,61 @@
+{
+  "family": "rafter-api-fargate",
+  "networkMode": "awsvpc",
+  "requiresCompatibilities": ["FARGATE"],
+  "cpu": "256",
+  "memory": "512",
+  "runtimePlatform": {
+    "operatingSystemFamily": "LINUX",
+    "cpuArchitecture": "X86_64"
+  },
+  "executionRoleArn": "arn:aws:iam::111867606047:role/rafter-ecs-task-execution-role",
+  "taskRoleArn": "arn:aws:iam::111867606047:role/rafter-ecs-task-role",
+  "containerDefinitions": [
+    {
+      "name": "rafter-api",
+      "image": "111867606047.dkr.ecr.ap-south-1.amazonaws.com/rafter-backend:IMAGE_TAG_COMMIT_SHA",
+      "essential": true,
+      "portMappings": [
+        {
+          "containerPort": 4000,
+          "protocol": "tcp"
+        }
+      ],
+      "environment": [
+        { "name": "NODE_ENV", "value": "production" },
+        { "name": "PORT", "value": "4000" },
+        { "name": "API_BASE_PATH", "value": "/api/v1" },
+        { "name": "AWS_REGION", "value": "ap-south-1" },
+        { "name": "LOG_LEVEL", "value": "info" },
+        { "name": "READINESS_TIMEOUT_MS", "value": "5000" },
+        { "name": "S3_BUCKET_NAME", "value": "rafter-user-media-prod" },
+        { "name": "SES_ENABLED", "value": "false" },
+        { "name": "FRONTEND_ORIGIN", "value": "https://rafter.yourdomain.com" },
+        { "name": "SUPABASE_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co" },
+        { "name": "SUPABASE_JWKS_URL", "value": "https://halxkvpskxhrmebzqdne.supabase.co/auth/v1/.well-known/jwks.json" }
+      ],
+      "secrets": [
+        {
+          "name": "DATABASE_URL",
+          "valueFrom": "arn:aws:ssm:ap-south-1:111867606047:parameter/rafter/prod/DATABASE_URL"
+        }
+      ],
+      "logConfiguration": {
+        "logDriver": "awslogs",
+        "options": {
+          "awslogs-group": "/ecs/rafter-api",
+          "awslogs-region": "ap-south-1",
+          "awslogs-stream-prefix": "fargate"
+        }
+      },
+      "healthCheck": {
+        "command": ["CMD-SHELL", "wget --no-verbose --tries=1 --spider http://127.0.0.1:4000/health || exit 1"],
+        "interval": 30,
+        "timeout": 5,
+        "retries": 3,
+        "startPeriod": 20
+      },
+      "stopTimeout": 15
+    }
+  ]
+}

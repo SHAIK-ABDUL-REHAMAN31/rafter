@@ -1,0 +1,41 @@
+{
+  "logGroup": {
+    "name": "/ecs/rafter-api",
+    "retentionInDays": 14
+  },
+  "alarms": [
+    {
+      "alarmName": "rafter-api-high-cpu",
+      "namespace": "AWS/ECS",
+      "metricName": "CPUUtilization",
+      "dimensions": { "ClusterName": "rafter-prod", "ServiceName": "rafter-api" },
+      "statistic": "Average",
+      "periodSeconds": 300,
+      "evaluationPeriods": 2,
+      "threshold": 80,
+      "comparisonOperator": "GreaterThanOrEqualToThreshold"
+    },
+    {
+      "alarmName": "rafter-api-high-memory",
+      "namespace": "AWS/ECS",
+      "metricName": "MemoryUtilization",
+      "dimensions": { "ClusterName": "rafter-prod", "ServiceName": "rafter-api" },
+      "statistic": "Average",
+      "periodSeconds": 300,
+      "evaluationPeriods": 2,
+      "threshold": 85,
+      "comparisonOperator": "GreaterThanOrEqualToThreshold"
+    },
+    {
+      "alarmName": "rafter-api-no-running-tasks",
+      "namespace": "ECS/ContainerInsights",
+      "metricName": "RunningTaskCount",
+      "dimensions": { "ClusterName": "rafter-prod", "ServiceName": "rafter-api" },
+      "statistic": "Minimum",
+      "periodSeconds": 60,
+      "evaluationPeriods": 2,
+      "threshold": 1,
+      "comparisonOperator": "LessThanThreshold"
+    }
+  ]
+}
