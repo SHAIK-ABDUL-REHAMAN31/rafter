@@ -1,7 +1,8 @@
 import type { NextConfig } from "next";
 
+const backendOrigin = process.env.RAFTER_BACKEND_ORIGIN?.trim().replace(/\/+$/, "");
+
 const nextConfig: NextConfig = {
-  /* config options here */
   experimental: {
     agentFeedback: true,
   },
@@ -15,6 +16,18 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  ...(backendOrigin
+    ? {
+        async rewrites() {
+          return [
+            {
+              source: "/api/v1/:path*",
+              destination: `${backendOrigin}/api/v1/:path*`,
+            },
+          ];
+        },
+      }
+    : {}),
 };
 
 export default nextConfig;

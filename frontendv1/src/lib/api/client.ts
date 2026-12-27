@@ -56,7 +56,14 @@ function buildUrl(
   query?: Record<string, string | number | boolean | null | undefined>,
 ): string {
   const normalizedPath = path.startsWith("/") ? path : `/${path}`;
-  const url = new URL(`${getApiBaseUrl()}${normalizedPath}`);
+  const raw = `${getApiBaseUrl()}${normalizedPath}`;
+  const isAbsolute = /^https?:\/\//i.test(raw);
+  const url = isAbsolute
+    ? new URL(raw)
+    : new URL(
+        raw,
+        typeof window !== "undefined" ? window.location.origin : "http://localhost:3000",
+      );
 
   if (query) {
     for (const [key, value] of Object.entries(query)) {
@@ -66,7 +73,9 @@ function buildUrl(
     }
   }
 
-  return url.toString();
+  return isAbsolute || typeof window === "undefined"
+    ? url.toString()
+    : `${url.pathname}${url.search}`;
 }
 
 export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): Promise<T> {

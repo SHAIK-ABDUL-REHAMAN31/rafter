@@ -14,7 +14,7 @@ const AUTH_PAGES = new Set([
   "/forgot-password",
 ]);
 
-const PUBLIC_API_PREFIXES = ["/auth/callback", "/auth/signout"];
+const PUBLIC_API_PREFIXES = ["/auth/callback", "/auth/signout", "/api/v1"];
 
 export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
