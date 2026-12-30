@@ -11,7 +11,9 @@ import { createAuthMiddleware } from "./middleware/auth.middleware";
 import { createErrorMiddleware, notFoundHandler } from "./middleware/error.middleware";
 import { requestIdMiddleware } from "./middleware/request-id.middleware";
 import type { ApplicationRepository } from "./modules/applications/applications.types";
+import type { BookmarkRepository } from "./modules/bookmarks/bookmarks.types";
 import type { CommentRepository } from "./modules/comments/comments.types";
+import type { CommunityRepository } from "./modules/communities/communities.types";
 import type { CompanyRepository } from "./modules/companies/companies.types";
 import type { ConnectionRepository } from "./modules/connections/connections.types";
 import type { CourseRepository } from "./modules/courses/courses.types";
@@ -22,7 +24,9 @@ import type { ModerationRepository } from "./modules/moderation/moderation.types
 import type { NotificationRepository } from "./modules/notifications/notifications.types";
 import type { PostRepository } from "./modules/posts/posts.types";
 import type { ProfileRepository } from "./modules/profiles/profiles.types";
+import type { ProjectRepository } from "./modules/projects/projects.types";
 import type { ReactionRepository } from "./modules/reactions/reactions.types";
+import type { SearchRepository } from "./modules/search/search.types";
 import type { UploadRepository } from "./modules/uploads/uploads.types";
 import { createHealthRouter } from "./routes/health.routes";
 import { createApiV1Router } from "./routes/index";
@@ -50,6 +54,10 @@ export interface AppDependencies {
     events: EventRepository;
     courses: CourseRepository;
     moderation: ModerationRepository;
+    bookmarks?: BookmarkRepository;
+    communities?: CommunityRepository;
+    projects?: ProjectRepository;
+    search?: SearchRepository;
   };
 }
 

@@ -10,12 +10,12 @@ import { ONBOARDED_COOKIE } from "@/lib/supabase/config";
 import { useRafterDemo } from "@/providers/rafter-demo-provider";
 
 const SETTINGS_ROWS = [
-  { label: "Edit Profile", desc: "Update your name, avatar initial, bio, and skills", href: "/settings/profile" },
+  { label: "Edit profile", desc: "Update your name, bio, and skills", href: "/settings/profile" },
   { label: "Account", desc: "Email address, handle, and connected accounts", href: "/settings/account" },
-  { label: "Privacy & Security", desc: "Password, session activity, and visibility", href: "/settings/security" },
+  { label: "Privacy & security", desc: "Password, session activity, and visibility", href: "/settings/security" },
   { label: "Notifications", desc: "Manage alerts across jobs, communities, and events", href: "/settings/notifications" },
-  { label: "Appearance & Language", desc: "Theme tokens and regional preferences", href: "/settings/preferences" },
-  { label: "Billing & Go Premium", desc: "Subscription status and exclusive perks", href: "/premium" },
+  { label: "Appearance & language", desc: "Theme tokens and regional preferences", href: "/settings/preferences" },
+  { label: "Billing & plan", desc: "Subscription status and plan options", href: "/premium" },
 ];
 
 export default function SettingsPage() {
@@ -36,43 +36,40 @@ export default function SettingsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight text-[#171A18] sm:text-3xl">
-          Settings
-        </h1>
-        <p className="mt-1 text-sm text-[#747C76]">
-          Manage your RAFTER account, preferences, and subscription.
+    <div className="mx-auto flex max-w-[820px] flex-col gap-6">
+      <div className="border-b border-[#E5E9E6] pb-5">
+        <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#171A18]">Settings</h1>
+        <p className="mt-1 text-[14px] font-normal text-[#58605A]">
+          Manage your account, privacy, and preferences.
         </p>
       </div>
 
-      {/* User card matching Screen 22 */}
-      <div className="flex items-center justify-between gap-4 rounded-[24px] border border-[#E5E9E6] bg-white p-5">
+      <div className="flex items-center justify-between gap-4 border border-[#E5E9E6] bg-white p-5">
         <div className="flex items-center gap-3.5">
           <UserAvatar name={user.name} size="md" tone="ink" />
           <div>
-            <p className="text-base font-semibold text-[#171A18]">{user.name}</p>
-            <p className="text-xs text-[#747C76]">{user.handle}</p>
+            <p className="text-[16px] font-semibold text-[#171A18]">{user.name}</p>
+            <p className="text-[13px] font-normal text-[#747C76]">{user.handle}</p>
           </div>
         </div>
         <Link
           href="/settings/profile"
-          className="rounded-full bg-[#F7F8F7] px-4 py-2 text-xs font-semibold text-[#171A18] hover:bg-[#EEF1EF]"
+          className="inline-flex h-9 items-center rounded-none border border-[#DCE2DE] bg-white px-4 text-[13px] font-normal text-[#171A18] hover:bg-[#EEF1EF]"
         >
           Edit
         </Link>
       </div>
 
-      <div className="overflow-hidden rounded-[24px] border border-[#E5E9E6] bg-white divide-y divide-[#EEF1EF]">
+      <div className="divide-y divide-[#E5E9E6] border border-[#E5E9E6] bg-white">
         {SETTINGS_ROWS.map((row) => (
           <Link
             key={row.href}
             href={row.href}
-            className="flex items-center justify-between gap-4 p-5 transition-colors hover:bg-[#F7F8F7]"
+            className="flex items-center justify-between gap-4 p-5 transition-[background-color] duration-150 hover:bg-[#F7F8F7]"
           >
             <div>
-              <p className="text-sm font-semibold text-[#171A18]">{row.label}</p>
-              <p className="mt-0.5 text-xs text-[#747C76]">{row.desc}</p>
+              <p className="text-[15px] font-semibold text-[#171A18]">{row.label}</p>
+              <p className="mt-0.5 text-[13px] font-normal text-[#747C76]">{row.desc}</p>
             </div>
             <ArrowRightIcon className="h-4 w-4 shrink-0 text-[#747C76]" />
           </Link>
@@ -84,9 +81,9 @@ export default function SettingsPage() {
           type="button"
           onClick={() => void handleSignOut()}
           disabled={signingOut}
-          className="rounded-full border border-[#D95757]/30 bg-white px-6 py-2.5 text-sm font-semibold text-[#D95757] hover:bg-[#D95757]/10 disabled:opacity-60"
+          className="h-10 rounded-none border border-[#D95757] bg-white px-5 text-[13px] font-normal text-[#D95757] transition-[background-color] duration-150 hover:bg-[#FFEFE8] disabled:opacity-50"
         >
-          {signingOut ? "Signing Out..." : "Sign Out"}
+          {signingOut ? "Signing out..." : "Sign out"}
         </button>
       </div>
     </div>

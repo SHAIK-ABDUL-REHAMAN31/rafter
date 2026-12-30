@@ -23,6 +23,8 @@ export const updateProfileSchema = z
     displayName: safePlainText(1, 80, "displayName").optional(),
     headline: safePlainText(0, 140, "headline").optional(),
     bio: safePlainText(0, 600, "bio").optional(),
+    skills: z.array(safePlainText(1, 40, "skill")).max(20).optional(),
+    onboarded: z.boolean().optional(),
     location: safePlainText(0, 100, "location").nullable().optional(),
     websiteUrl: safeWebsiteUrlSchema.nullable().optional(),
     avatarKey: safeS3KeySchema.nullable().optional(),
@@ -61,5 +63,11 @@ export const profileIdentifierParamSchema = z
       .min(1)
       .max(64)
       .transform(normalizeUsername),
+  })
+  .strict();
+
+export const suggestionsQuerySchema = z
+  .object({
+    limit: z.coerce.number().int().min(1).max(20).default(5),
   })
   .strict();

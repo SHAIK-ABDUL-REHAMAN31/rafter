@@ -24,6 +24,7 @@ type PostQueryRow = Prisma.PostGetPayload<{
         displayName: true;
         headline: true;
         avatarKey: true;
+        isVerified: true;
       };
     };
     media: true;
@@ -54,6 +55,7 @@ function mapPostRow(row: PostQueryRow, viewerId?: string): PostRecord {
   return {
     id: row.id,
     authorId: row.authorId,
+    communityId: row.communityId,
     body: row.body,
     visibility: row.visibility,
     createdAt: row.createdAt,
@@ -82,6 +84,7 @@ const POST_INCLUDE = {
       displayName: true,
       headline: true,
       avatarKey: true,
+      isVerified: true,
     },
   },
   media: true,
@@ -105,6 +108,7 @@ export class PrismaPostRepository implements PostRepository {
       return tx.post.create({
         data: {
           authorId,
+          communityId: input.communityId ?? null,
           body: input.body,
           visibility: input.visibility,
           ...(input.media && input.media.length > 0
@@ -161,11 +165,12 @@ export class PrismaPostRepository implements PostRepository {
   }
 
   async listFeed(options: FeedQueryOptions): Promise<PostRecord[]> {
-    const { viewerId, connectedUserIds, blockedUserIds, limit, cursor } = options;
+    const { viewerId, connectedUserIds, blockedUserIds, communityId, limit, cursor } = options;
 
     const rows = await this.prisma.post.findMany({
       where: {
         deletedAt: null,
+        ...(communityId ? { communityId } : {}),
         author: {
           isActive: true,
           ...(blockedUserIds.length > 0 ? { id: { notIn: blockedUserIds } } : {}),

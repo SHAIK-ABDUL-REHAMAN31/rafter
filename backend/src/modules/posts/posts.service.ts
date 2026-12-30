@@ -4,6 +4,7 @@ import {
   requireNotBlocked,
   requireResourceOwner,
 } from "../../core/policies/authorization";
+import { SignedUrlResolver } from "../../integrations/s3/signed-url-resolver";
 import type { AuthenticatedUser } from "../../types/express";
 import { Errors } from "../../utils/errors";
 import {
@@ -21,16 +22,25 @@ import type {
   UpdatePostInput,
 } from "./posts.types";
 
-export function toPostDto(post: PostRecord): PostDto {
+export function toPostDto(
+  post: PostRecord,
+  resolved?: { avatarUrl?: string | null; mediaUrls?: Array<string | null> },
+): PostDto {
   return {
     id: post.id,
     authorId: post.authorId,
-    author: post.author,
+    communityId: post.communityId ?? null,
+    author: {
+      ...post.author,
+      avatarUrl: resolved?.avatarUrl ?? post.author.avatarUrl ?? null,
+      isVerified: post.author.isVerified ?? false,
+    },
     body: post.body,
     visibility: post.visibility,
-    media: post.media.map((m) => ({
+    media: post.media.map((m, idx) => ({
       id: m.id,
       s3Key: m.s3Key,
+      url: resolved?.mediaUrls?.[idx] ?? null,
       mediaType: m.mediaType,
       sizeBytes: m.sizeBytes,
     })),
@@ -47,7 +57,16 @@ export class PostService {
   constructor(
     private readonly postRepo: PostRepository,
     private readonly profileRepo: ProfileRepository,
+    private readonly urlResolver: SignedUrlResolver = new SignedUrlResolver(),
   ) {}
+
+  private async mapPost(post: PostRecord): Promise<PostDto> {
+    const [avatarUrl, mediaUrls] = await Promise.all([
+      this.urlResolver.resolve(post.author.avatarKey),
+      Promise.all(post.media.map((m) => this.urlResolver.resolve(m.s3Key))),
+    ]);
+    return toPostDto(post, { avatarUrl, mediaUrls });
+  }
 
   async createPost(
     authUser: AuthenticatedUser | undefined,
@@ -66,7 +85,7 @@ export class PostService {
     }
 
     const created = await this.postRepo.createPost(user.id, input);
-    return toPostDto(created);
+    return this.mapPost(created);
   }
 
   /**
@@ -106,7 +125,7 @@ export class PostService {
 
   async getPostById(postId: string, viewer?: AuthenticatedUser): Promise<PostDto> {
     const post = await this.assertPostAccessible(postId, viewer);
-    return toPostDto(post);
+    return this.mapPost(post);
   }
 
   async updatePost(
@@ -122,7 +141,7 @@ export class PostService {
 
     requireResourceOwner(user, existing.authorId);
     const updated = await this.postRepo.updatePost(postId, input);
-    return toPostDto(updated);
+    return this.mapPost(updated);
   }
 
   async deletePost(
@@ -161,7 +180,36 @@ export class PostService {
 
     const pageResult = buildPaginatedResult(rows, pagination.limit);
     return {
-      data: pageResult.data.map(toPostDto),
+      data: await Promise.all(pageResult.data.map((row) => this.mapPost(row))),
+      page: pageResult.page,
+    };
+  }
+
+  async listCommunityPosts(
+    communityId: string,
+    viewer: AuthenticatedUser | undefined,
+    pagination: { limit: number; cursor?: string },
+  ): Promise<PaginatedResult<PostDto>> {
+    const cursor = pagination.cursor ? decodeCursor(pagination.cursor) : undefined;
+    const [connectedUserIds, blockedUserIds] = viewer
+      ? await Promise.all([
+          this.profileRepo.getAcceptedConnectionIds(viewer.id),
+          this.profileRepo.getBlockedUserIds(viewer.id),
+        ])
+      : [[], []];
+
+    const rows = await this.postRepo.listFeed({
+      viewerId: viewer?.id ?? "00000000-0000-0000-0000-000000000000",
+      connectedUserIds,
+      blockedUserIds,
+      communityId,
+      limit: pagination.limit,
+      cursor,
+    });
+
+    const pageResult = buildPaginatedResult(rows, pagination.limit);
+    return {
+      data: await Promise.all(pageResult.data.map((row) => this.mapPost(row))),
       page: pageResult.page,
     };
   }
@@ -213,7 +261,7 @@ export class PostService {
     const last = sliced.at(-1);
 
     return {
-      data: sliced.map(toPostDto),
+      data: await Promise.all(sliced.map((row) => this.mapPost(row))),
       page: {
         nextCursor: hasMore && last ? encodeCursor(last.createdAt, last.id) : null,
         hasMore,

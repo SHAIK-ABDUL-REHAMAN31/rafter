@@ -1,7 +1,9 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { rafterApi, type NotificationDto, type PostDto } from "@/lib/api";
+import { useRealtimeNotifications } from "@/hooks/data/use-realtime";
+import { useToast } from "@/components/ui/toast";
 import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 import {
   INITIAL_CONVERSATIONS,
@@ -34,18 +36,17 @@ function formatRelativeTime(isoDate: string): string {
 }
 
 function mapPostDtoToDemo(dto: PostDto): DemoPost {
-  const lines = dto.body.split("\n").map((line) => line.trim()).filter(Boolean);
-  const title = lines.length > 1 ? lines[0] : dto.body.slice(0, 72);
-  const body = lines.length > 1 ? lines.slice(1).join(" ") : dto.body;
-
   return {
     id: dto.id,
-    communityId: "rafter-feed",
+    communityId: dto.communityId ?? "rafter-feed",
     communityName: dto.author.headline || "RAFTER Community",
     authorName: dto.author.displayName,
     timeAgo: formatRelativeTime(dto.createdAt),
-    title,
-    body,
+    title: "",
+    body: dto.body,
+    images: dto.media
+      .filter((m): m is typeof m & { url: string } => Boolean(m.url))
+      .map((m) => ({ src: m.url, alt: "Post attachment" })),
     likes: dto.totalReactions,
     comments: dto.commentCount,
     tag: dto.visibility === "PUBLIC" ? "Community" : "Connections",
@@ -85,10 +86,11 @@ function mapNotificationDtoToDemo(dto: NotificationDto): DemoNotification {
 
 interface RafterDemoContextValue {
   apiStatus: ApiConnectionStatus;
+  userId: string | null;
   user: DemoUser;
   updateUser: (patch: Partial<DemoUser>) => void;
   savedIds: string[];
-  toggleSaved: (id: string) => void;
+  toggleSaved: (id: string, entityType?: "POST" | "JOB" | "COURSE" | "EVENT" | "COMMUNITY" | "PROJECT") => void;
   joinedCommunityIds: string[];
   toggleJoinCommunity: (id: string) => void;
   registeredEventIds: string[];
@@ -102,7 +104,15 @@ interface RafterDemoContextValue {
   cartIds: string[];
   toggleCart: (id: string) => void;
   posts: DemoPost[];
-  addPost: (communityId: string, communityName: string, title: string, body: string) => void;
+  addPost: (
+    communityId: string,
+    communityName: string,
+    title: string,
+    body: string,
+    extras?: Partial<Pick<DemoPost, "tag" | "kind" | "images" | "linkPreview" | "poll">> & {
+      mediaUploads?: Array<{ s3Key: string; mediaType: string; sizeBytes: number }>;
+    },
+  ) => void;
   likedPostIds: string[];
   toggleLikePost: (id: string) => void;
   conversations: DemoConversation[];
@@ -115,7 +125,9 @@ interface RafterDemoContextValue {
 const RafterDemoContext = createContext<RafterDemoContextValue | null>(null);
 
 export function RafterDemoProvider({ children }: { children: React.ReactNode }) {
+  const { showToast } = useToast();
   const [apiStatus, setApiStatus] = useState<ApiConnectionStatus>("idle");
+  const [userId, setUserId] = useState<string | null>(null);
   const [user, setUser] = useState<DemoUser>(INITIAL_USER);
   const [savedIds, setSavedIds] = useState<string[]>([
     "frontend-developer-google",
@@ -146,6 +158,7 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
       if (!active) return;
       const authUser = data.user;
       if (!authUser) return;
+      setUserId(authUser.id);
 
       const fullName =
         (authUser.user_metadata?.full_name as string | undefined) ||
@@ -160,11 +173,13 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
       }
 
       try {
-        const [meResult, feedResult, notificationsResult] = await Promise.allSettled([
-          rafterApi.profiles.getMe(),
-          rafterApi.feed.list({ limit: 20 }),
-          rafterApi.notifications.list({ limit: 20 }),
-        ]);
+        const [meResult, feedResult, notificationsResult, bookmarksResult] =
+          await Promise.allSettled([
+            rafterApi.profiles.getMe(),
+            rafterApi.feed.list({ limit: 20 }),
+            rafterApi.notifications.list({ limit: 20 }),
+            rafterApi.bookmarks.list({ limit: 50 }),
+          ]);
 
         if (!active) return;
 
@@ -177,8 +192,10 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
             ...prev,
             name: profile.displayName || prev.name,
             handle: profile.username ? `@${profile.username}` : prev.handle,
+            headline: profile.headline || prev.headline,
             bio: profile.bio || prev.bio,
             location: profile.location || prev.location,
+            skills: profile.skills && profile.skills.length > 0 ? profile.skills : prev.skills,
           }));
         }
 
@@ -201,6 +218,13 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
           }
         }
 
+        if (bookmarksResult.status === "fulfilled") {
+          const remoteIds = bookmarksResult.value.data.map((b) => b.entityId);
+          if (remoteIds.length > 0) {
+            setSavedIds((prev) => Array.from(new Set([...remoteIds, ...prev])));
+          }
+        }
+
         setApiStatus(connected ? "connected" : "fallback");
       } catch {
         if (active) setApiStatus("fallback");
@@ -212,8 +236,45 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
     };
   }, []);
 
+  const handleRealtimeNotification = useCallback((row: Record<string, unknown>) => {
+    const id = typeof row.id === "string" ? row.id : `rt-${Date.now()}`;
+    const type = typeof row.type === "string" ? row.type : "ACTIVITY";
+    const createdAt =
+      typeof row.created_at === "string" ? row.created_at : new Date().toISOString();
+    const mapped: DemoNotification = {
+      id,
+      tab: type === "DIRECT_MESSAGE" ? "Messages" : "Activity",
+      title: type === "DIRECT_MESSAGE" ? "New Message" : "New Activity",
+      subtitle: "You have a new update on RAFTER.",
+      timeAgo: formatRelativeTime(createdAt),
+      unread: true,
+      href: type === "DIRECT_MESSAGE" ? "/messages" : "/notifications",
+      avatarName: "RAFTER",
+    };
+    setNotifications((prev) => (prev.some((n) => n.id === id) ? prev : [mapped, ...prev]));
+  }, []);
+
+  useRealtimeNotifications(userId, handleRealtimeNotification);
+
   function toggleInList(setter: React.Dispatch<React.SetStateAction<string[]>>, id: string) {
     setter((prev) => (prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]));
+  }
+
+  function toggleSaved(
+    id: string,
+    entityType: "POST" | "JOB" | "COURSE" | "EVENT" | "COMMUNITY" | "PROJECT" = "POST",
+  ) {
+    const currentlySaved = savedIds.includes(id);
+    toggleInList(setSavedIds, id);
+    if (apiStatus === "connected" && isUuid(id)) {
+      const req = currentlySaved
+        ? rafterApi.bookmarks.remove(entityType, id)
+        : rafterApi.bookmarks.save(entityType, id);
+      void req.catch(() => {
+        toggleInList(setSavedIds, id);
+        showToast("Could not update saved item", "error");
+      });
+    }
   }
 
   function updateUser(patch: Partial<DemoUser>) {
@@ -240,32 +301,69 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
     setEnrolledCourseIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
   }
 
-  function addPost(communityId: string, communityName: string, title: string, body: string) {
+  function addPost(
+    communityId: string,
+    communityName: string,
+    title: string,
+    body: string,
+    extras?: Partial<Pick<DemoPost, "tag" | "kind" | "images" | "linkPreview" | "poll">> & {
+      mediaUploads?: Array<{ s3Key: string; mediaType: string; sizeBytes: number }>;
+    },
+  ) {
     const tempId = `post-${Date.now()}`;
+    const cleanBody = body.trim() || title.trim();
     const newPost: DemoPost = {
       id: tempId,
       communityId,
       communityName,
       authorName: user.name,
+      authorHandle: user.handle,
+      verified: false,
       timeAgo: "Just now",
-      title,
-      body,
+      title: "",
+      body: cleanBody,
       likes: 0,
       comments: 0,
-      tag: "Discussion",
+      reposts: 0,
+      views: 1,
+      tag: extras?.tag ?? "Discussion",
+      kind: extras?.kind ?? "post",
+      images: extras?.images,
+      linkPreview: extras?.linkPreview,
+      poll: extras?.poll,
     };
     setPosts((prev) => [newPost, ...prev]);
 
     if (apiStatus === "connected") {
-      const combinedBody = `${title.trim()}\n${body.trim()}`.trim();
       void rafterApi.posts
-        .create({ body: combinedBody, visibility: "PUBLIC" })
+        .create({
+          body: cleanBody,
+          visibility: "PUBLIC",
+          ...(extras?.mediaUploads && extras.mediaUploads.length > 0
+            ? { media: extras.mediaUploads }
+            : {}),
+        })
         .then((response) => {
           const created = mapPostDtoToDemo(response.data);
-          setPosts((prev) => prev.map((post) => (post.id === tempId ? created : post)));
+          setPosts((prev) =>
+            prev.map((post) =>
+              post.id === tempId
+                ? {
+                    ...created,
+                    images:
+                      created.images && created.images.length > 0
+                        ? created.images
+                        : extras?.images,
+                    linkPreview: extras?.linkPreview,
+                    poll: extras?.poll,
+                  }
+                : post,
+            ),
+          );
+          showToast("Post published", "success");
         })
         .catch(() => {
-          // Keep optimistic post when offline
+          showToast("Saved locally — could not sync post to server", "error");
         });
     }
   }
@@ -337,10 +435,11 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
     <RafterDemoContext.Provider
       value={{
         apiStatus,
+        userId,
         user,
         updateUser,
         savedIds,
-        toggleSaved: (id) => toggleInList(setSavedIds, id),
+        toggleSaved,
         joinedCommunityIds,
         toggleJoinCommunity: (id) => toggleInList(setJoinedCommunityIds, id),
         registeredEventIds,

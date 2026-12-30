@@ -6,7 +6,9 @@ import { createEmailDispatcher } from "./integrations/email/email.service";
 import { AwsS3StorageClient } from "./integrations/s3/s3.client";
 import { SupabaseJwtVerifier } from "./integrations/supabase/jwt-verifier";
 import { PrismaApplicationRepository } from "./modules/applications/applications.repository";
+import { PrismaBookmarkRepository } from "./modules/bookmarks/bookmarks.repository";
 import { PrismaCommentRepository } from "./modules/comments/comments.repository";
+import { PrismaCommunityRepository } from "./modules/communities/communities.repository";
 import { PrismaCompanyRepository } from "./modules/companies/companies.repository";
 import { PrismaConnectionRepository } from "./modules/connections/connections.repository";
 import { PrismaCourseRepository } from "./modules/courses/courses.repository";
@@ -17,7 +19,9 @@ import { PrismaModerationRepository } from "./modules/moderation/moderation.repo
 import { PrismaNotificationRepository } from "./modules/notifications/notifications.repository";
 import { PrismaPostRepository } from "./modules/posts/posts.repository";
 import { PrismaProfileRepository } from "./modules/profiles/profiles.repository";
+import { PrismaProjectRepository } from "./modules/projects/projects.repository";
 import { PrismaReactionRepository } from "./modules/reactions/reactions.repository";
+import { PrismaSearchRepository } from "./modules/search/search.repository";
 import { PrismaUploadRepository } from "./modules/uploads/uploads.repository";
 
 async function startServer(): Promise<void> {
@@ -56,6 +60,10 @@ async function startServer(): Promise<void> {
       events: new PrismaEventRepository(prisma),
       courses: new PrismaCourseRepository(prisma),
       moderation: new PrismaModerationRepository(prisma),
+      bookmarks: new PrismaBookmarkRepository(prisma),
+      communities: new PrismaCommunityRepository(prisma),
+      projects: new PrismaProjectRepository(prisma),
+      search: new PrismaSearchRepository(prisma),
     },
   });
 

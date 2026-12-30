@@ -4,6 +4,7 @@ import type { PostService } from "../posts/posts.service";
 import type {
   checkUsernameQuerySchema,
   profileIdentifierParamSchema,
+  suggestionsQuerySchema,
   updateProfileSchema,
   updateSettingsSchema,
 } from "./profiles.schemas";
@@ -40,6 +41,15 @@ export class ProfileController {
       req.authUser,
     );
     res.status(200).json({ data: result });
+  };
+
+  getSuggestions = async (req: Request, res: Response): Promise<void> => {
+    const { query } = getValidated<never, typeof suggestionsQuerySchema>(res);
+    const suggestions = await this.profileService.listSuggestions(
+      req.authUser,
+      query.limit,
+    );
+    res.status(200).json({ data: suggestions });
   };
 
   getPublicProfile = async (req: Request, res: Response): Promise<void> => {

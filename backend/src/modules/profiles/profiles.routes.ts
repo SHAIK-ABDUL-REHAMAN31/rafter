@@ -7,6 +7,7 @@ import type { ProfileController } from "./profiles.controller";
 import {
   checkUsernameQuerySchema,
   profileIdentifierParamSchema,
+  suggestionsQuerySchema,
   updateProfileSchema,
   updateSettingsSchema,
 } from "./profiles.schemas";
@@ -43,6 +44,14 @@ export function createProfileRouter(deps: ProfileRouterDeps): Router {
     deps.writeLimiter,
     validateRequest({ body: updateSettingsSchema }),
     asyncHandler(deps.controller.updateMySettings),
+  );
+
+  router.get(
+    "/profiles/suggestions",
+    deps.auth.optionalAuth,
+    deps.readLimiter,
+    validateRequest({ query: suggestionsQuerySchema }),
+    asyncHandler(deps.controller.getSuggestions),
   );
 
   router.get(

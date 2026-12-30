@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ArrowRightIcon } from "@/components/ui/auth-icons";
 import { BookOpenIcon, SearchIcon, StarIcon } from "@/components/ui/platform-icons";
+import { rafterApi, type CourseDto } from "@/lib/api";
 import { DEMO_COURSES } from "@/lib/mock-data/rafter-data";
 import { useRafterDemo } from "@/providers/rafter-demo-provider";
 
@@ -12,10 +13,41 @@ const LEARN_FILTERS = ["All", "Popular", "Trending", "Free"] as const;
 export default function LearnPage() {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<(typeof LEARN_FILTERS)[number]>("All");
+  const [remoteCourses, setRemoteCourses] = useState<CourseDto[]>([]);
   const { enrolledCourseIds } = useRafterDemo();
 
-  const featured = DEMO_COURSES[0];
-  const filtered = DEMO_COURSES.filter((course) => {
+  useEffect(() => {
+    let active = true;
+    const timer = window.setTimeout(() => {
+      rafterApi.courses
+        .list({ limit: 20, q: query.trim() || undefined })
+        .then((res) => {
+          if (active) setRemoteCourses(res.data);
+        })
+        .catch(() => {});
+    }, 220);
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
+  }, [query]);
+
+  const items =
+    remoteCourses.length > 0
+      ? remoteCourses.map((c) => ({
+          id: c.id,
+          title: c.title,
+          provider: "RAFTER Learn",
+          rating: "4.9",
+          studentsLabel: c.level,
+          duration: c.category ?? "Self-paced",
+          priceLabel: "Free",
+          category: "Popular",
+        }))
+      : DEMO_COURSES;
+
+  const featured = items[0] ?? DEMO_COURSES[0];
+  const filtered = items.filter((course) => {
     const matchesFilter =
       filter === "All" ||
       (filter === "Free" && course.priceLabel === "Free") ||
@@ -27,30 +59,28 @@ export default function LearnPage() {
   });
 
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-4">
+    <div className="mx-auto flex max-w-[1040px] flex-col gap-6">
+      <div className="flex flex-col gap-4 border-b border-[#E5E9E6] pb-5">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-[#171A18] sm:text-3xl">
-            Learn
-          </h1>
-          <p className="mt-1 text-sm text-[#747C76]">
-            Practical courses and career bootcamps curated for modern builders.
+          <h1 className="text-[24px] font-semibold tracking-[-0.02em] text-[#171A18]">Learn</h1>
+          <p className="mt-1 text-[14px] font-normal text-[#58605A]">
+            Structured courses and tracks built for developers and designers.
           </p>
         </div>
 
-        <div className="relative max-w-xl">
-          <SearchIcon className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#747C76]" />
+        <div className="relative max-w-lg">
+          <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#747C76]" />
           <input
             type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search courses..."
             aria-label="Search courses"
-            className="w-full rounded-full border border-[#E5E9E6] bg-white py-3 pl-11 pr-4 text-sm focus:border-[#171A18] focus:outline-none focus:ring-2 focus:ring-[#B7F34A]"
+            className="h-10 w-full rounded-none border border-[#DCE2DE] bg-white pl-10 pr-4 text-[14px] font-normal text-[#171A18] placeholder:text-[#747C76] focus:border-[#171A18] focus:outline-none"
           />
         </div>
 
-        <div className="flex gap-2 overflow-x-auto pb-1">
+        <div className="flex gap-1.5 overflow-x-auto pb-1">
           {LEARN_FILTERS.map((f) => {
             const active = filter === f;
             return (
@@ -58,10 +88,10 @@ export default function LearnPage() {
                 key={f}
                 type="button"
                 onClick={() => setFilter(f)}
-                className={`shrink-0 rounded-full px-4 py-2 text-xs font-semibold transition-colors sm:text-sm ${
+                className={`h-8 shrink-0 rounded-none border px-3.5 text-[13px] font-normal transition-[background-color,border-color,color] duration-150 ${
                   active
-                    ? "bg-[#171A18] text-white"
-                    : "border border-[#E5E9E6] bg-white text-[#747C76] hover:bg-[#EEF1EF] hover:text-[#171A18]"
+                    ? "border-[#171A18] bg-[#171A18] text-white"
+                    : "border-[#DCE2DE] bg-white text-[#58605A] hover:bg-[#EEF1EF] hover:text-[#171A18]"
                 }`}
               >
                 {f}
@@ -71,62 +101,60 @@ export default function LearnPage() {
         </div>
       </div>
 
-      {/* Featured Purple Course Banner matching Screen 9 */}
+      {/* Featured course row — flat dark surface, zero gradient/blur/radius */}
       <Link
         href={`/learn/${featured.id}`}
-        className="group relative overflow-hidden rounded-[26px] bg-gradient-to-br from-[#8B7CF6] via-[#7A7AF2] to-[#6D9BEF] p-6 text-white shadow-[0_16px_40px_rgba(109,155,239,0.22)] transition-transform hover:-translate-y-0.5 sm:p-7"
+        className="flex flex-col justify-between gap-5 border border-[#141715] bg-[#141715] p-6 text-white transition-[background-color] duration-150 hover:bg-[#1E2320] sm:flex-row sm:items-end"
       >
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end">
-          <div>
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-white/20 px-3 py-1 text-[11px] font-semibold backdrop-blur-xs">
-              Featured Bootcamp · {featured.priceLabel}
-            </span>
-            <h2 className="mt-3 text-2xl font-semibold tracking-tight sm:text-3xl">
-              {featured.title}
-            </h2>
-            <p className="mt-1 text-sm text-white/85">
-              {featured.provider} · ★ {featured.rating} ({featured.studentsLabel}) · {featured.duration}
-            </p>
-          </div>
-
-          <span className="inline-flex shrink-0 items-center gap-2 rounded-full bg-[#B7F34A] px-5 py-2.5 text-sm font-semibold text-[#171A18] group-hover:bg-[#A5E83A]">
-            <span>{enrolledCourseIds.includes(featured.id) ? "Continue" : "Start Learning"}</span>
-            <ArrowRightIcon className="h-4 w-4" />
+        <div>
+          <span className="inline-block border border-[#262B28] bg-[#202522] px-2.5 py-0.5 text-[12px] font-normal text-[#B7F34A]">
+            Featured · {featured.priceLabel}
           </span>
+          <h2 className="mt-3 text-[22px] font-semibold tracking-[-0.02em] text-white">
+            {featured.title}
+          </h2>
+          <p className="mt-1 text-[13px] font-normal text-[#C5CEC8] tabular-nums">
+            {featured.provider} · {featured.rating} ({featured.studentsLabel}) · {featured.duration}
+          </p>
         </div>
+
+        <span className="inline-flex h-10 shrink-0 items-center gap-2 rounded-none bg-[#B7F34A] px-5 text-[13px] font-normal text-[#171A18]">
+          <span>{enrolledCourseIds.includes(featured.id) ? "Continue" : "Start learning"}</span>
+          <ArrowRightIcon className="h-4 w-4" />
+        </span>
       </Link>
 
-      {/* Course Cards */}
-      <div className="grid gap-4 sm:grid-cols-2">
+      {/* Sharp hairline grid */}
+      <div className="grid border-l border-t border-[#E5E9E6] bg-white sm:grid-cols-2">
         {filtered.map((course) => {
           const enrolled = enrolledCourseIds.includes(course.id);
           return (
             <Link
               key={course.id}
               href={`/learn/${course.id}`}
-              className="flex flex-col justify-between rounded-[22px] border border-[#E5E9E6] bg-white p-5 shadow-[0_6px_20px_rgba(20,28,22,0.04)] transition-all hover:-translate-y-0.5 hover:shadow-[0_10px_28px_rgba(20,28,22,0.07)]"
+              className="flex flex-col justify-between border-b border-r border-[#E5E9E6] p-5 transition-[background-color] duration-150 hover:bg-[#F7F8F7]"
             >
               <div>
                 <div className="flex items-start justify-between gap-3">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#EFEFFA] text-[#5B4CE0]">
+                  <span className="flex h-10 w-10 items-center justify-center border border-[#E5E9E6] bg-[#EFEFFA] text-[#5B4CE0]">
                     <BookOpenIcon className="h-5 w-5" />
                   </span>
                   <span
-                    className={`rounded-full px-3 py-1 text-xs font-semibold ${
+                    className={`border px-2.5 py-0.5 text-[12px] font-normal ${
                       course.priceLabel === "Free"
-                        ? "bg-[#F0FBD9] text-[#279A54]"
-                        : "bg-[#EEF1EF] text-[#171A18]"
+                        ? "border-[#DCEFB4] bg-[#F0FBD9] text-[#171A18]"
+                        : "border-[#E5E9E6] bg-[#F7F8F7] text-[#171A18]"
                     }`}
                   >
                     {course.priceLabel}
                   </span>
                 </div>
 
-                <h3 className="mt-4 text-lg font-semibold text-[#171A18]">{course.title}</h3>
-                <p className="mt-1 text-xs text-[#747C76]">{course.provider}</p>
+                <h3 className="mt-4 text-[16px] font-semibold text-[#171A18]">{course.title}</h3>
+                <p className="mt-1 text-[13px] font-normal text-[#747C76]">{course.provider}</p>
               </div>
 
-              <div className="mt-4 flex items-center justify-between border-t border-[#EEF1EF] pt-3 text-xs font-medium text-[#747C76]">
+              <div className="mt-4 flex items-center justify-between border-t border-[#E5E9E6] pt-3 text-[12px] font-normal text-[#747C76] tabular-nums">
                 <span className="inline-flex items-center gap-1 text-[#171A18]">
                   <StarIcon className="h-3.5 w-3.5 text-[#E9B93F]" />
                   {course.rating} ({course.studentsLabel})

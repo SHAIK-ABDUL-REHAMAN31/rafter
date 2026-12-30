@@ -42,7 +42,7 @@ export function BrandLogo({
         src={logoLimeBg}
         alt={alt}
         priority={priority}
-        className={`shrink-0 rounded-2xl object-contain ${className}`.trim()}
+        className={`shrink-0 object-contain ${className}`.trim()}
       />
     );
   }
@@ -53,7 +53,7 @@ export function BrandLogo({
         src={logoWhiteBg}
         alt={alt}
         priority={priority}
-        className={`shrink-0 rounded-xl object-contain ${className}`.trim()}
+        className={`shrink-0 object-contain ${className}`.trim()}
       />
     );
   }

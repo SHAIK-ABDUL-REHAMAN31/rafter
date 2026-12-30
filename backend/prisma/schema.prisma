@@ -111,12 +111,43 @@ enum CourseStatus {
   ARCHIVED
 }
 
+enum BookmarkEntityType {
+  POST
+  JOB
+  COURSE
+  EVENT
+  COMMUNITY
+  PROJECT
+}
+
+enum CommunityRole {
+  MEMBER
+  MODERATOR
+  ADMIN
+}
+
+enum ProjectStatus {
+  RECRUITING
+  ACTIVE
+  OPEN_SOURCE
+  COMPLETED
+}
+
+enum ProjectMemberRole {
+  OWNER
+  MEMBER
+  PENDING
+}
+
 model Profile {
   id                String            @id @db.Uuid
   username          String            @unique
   displayName       String            @map("display_name")
   headline          String            @default("")
   bio               String            @default("")
+  skills            String[]          @default([])
+  isVerified        Boolean           @default(false) @map("is_verified")
+  onboardedAt       DateTime?         @map("onboarded_at") @db.Timestamptz(6)
   avatarKey         String?           @map("avatar_key")
   coverKey          String?           @map("cover_key")
   location          String?
@@ -151,6 +182,12 @@ model Profile {
   createdEvents           Event[]
   eventRegistrations      EventRegistration[]
   createdCourses          Course[]
+  bookmarks               Bookmark[]
+  createdCommunities      Community[]
+  communityMemberships    CommunityMember[]
+  ownedProjects           Project[]
+  projectMemberships      ProjectMember[]
+  pollVotes               PollVote[]
 
   @@index([username])
   @@map("profiles")
@@ -187,20 +224,24 @@ model Connection {
 }
 
 model Post {
-  id         String         @id @default(uuid()) @db.Uuid
-  authorId   String         @map("author_id") @db.Uuid
-  body       String
-  visibility PostVisibility @default(PUBLIC)
-  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
-  deletedAt  DateTime?      @map("deleted_at") @db.Timestamptz(6)
+  id          String         @id @default(uuid()) @db.Uuid
+  authorId    String         @map("author_id") @db.Uuid
+  communityId String?        @map("community_id") @db.Uuid
+  body        String
+  visibility  PostVisibility @default(PUBLIC)
+  createdAt   DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+  deletedAt   DateTime?      @map("deleted_at") @db.Timestamptz(6)
 
   author    Profile     @relation(fields: [authorId], references: [id], onDelete: Cascade)
+  community Community?  @relation(fields: [communityId], references: [id], onDelete: SetNull)
   media     PostMedia[]
   comments  Comment[]
   reactions Reaction[]
+  poll      Poll?
 
   @@index([authorId, createdAt(sort: Desc)])
+  @@index([communityId, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
   @@map("posts")
 }
@@ -529,4 +570,134 @@ model Course {
   @@index([status, createdAt(sort: Desc)])
   @@index([creatorId, createdAt(sort: Desc)])
   @@map("courses")
+}
+
+model Bookmark {
+  id         String             @id @default(uuid()) @db.Uuid
+  userId     String             @map("user_id") @db.Uuid
+  entityType BookmarkEntityType @map("entity_type")
+  entityId   String             @map("entity_id") @db.Uuid
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  user Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, entityType, entityId])
+  @@index([userId, entityType, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("bookmarks")
+}
+
+model Community {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String
+  slug        String   @unique
+  description String   @default("")
+  category    String   @default("general")
+  coverKey    String?  @map("cover_key")
+  avatarKey   String?  @map("avatar_key")
+  createdBy   String   @map("created_by") @db.Uuid
+  isPrivate   Boolean  @default(false) @map("is_private")
+  memberCount Int      @default(1) @map("member_count")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  creator Profile           @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  members CommunityMember[]
+  posts   Post[]
+
+  @@index([category, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
+  @@map("communities")
+}
+
+model CommunityMember {
+  communityId String        @map("community_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        CommunityRole @default(MEMBER)
+  joinedAt    DateTime      @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  community Community @relation(fields: [communityId], references: [id], onDelete: Cascade)
+  user      Profile   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([communityId, userId])
+  @@index([userId])
+  @@map("community_members")
+}
+
+model Project {
+  id          String        @id @default(uuid()) @db.Uuid
+  ownerId     String        @map("owner_id") @db.Uuid
+  title       String
+  slug        String        @unique
+  description String        @default("")
+  status      ProjectStatus @default(RECRUITING)
+  repoUrl     String?       @map("repo_url")
+  demoUrl     String?       @map("demo_url")
+  skills      String[]      @default([])
+  coverKey    String?       @map("cover_key")
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  owner   Profile         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  members ProjectMember[]
+
+  @@index([status, createdAt(sort: Desc)])
+  @@index([ownerId, createdAt(sort: Desc)])
+  @@map("projects")
+}
+
+model ProjectMember {
+  projectId String            @map("project_id") @db.Uuid
+  userId    String            @map("user_id") @db.Uuid
+  role      ProjectMemberRole @default(PENDING)
+  joinedAt  DateTime          @default(now()) @map("joined_at") @db.Timestamptz(6)
+
+  project Project @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  user    Profile @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([projectId, userId])
+  @@index([userId])
+  @@map("project_members")
+}
+
+model Poll {
+  id        String    @id @default(uuid()) @db.Uuid
+  postId    String    @unique @map("post_id") @db.Uuid
+  endsAt    DateTime? @map("ends_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  post    Post         @relation(fields: [postId], references: [id], onDelete: Cascade)
+  options PollOption[]
+  votes   PollVote[]
+
+  @@map("polls")
+}
+
+model PollOption {
+  id        String @id @default(uuid()) @db.Uuid
+  pollId    String @map("poll_id") @db.Uuid
+  label     String
+  sortOrder Int    @default(0) @map("sort_order")
+
+  poll  Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  votes PollVote[]
+
+  @@index([pollId, sortOrder])
+  @@map("poll_options")
+}
+
+model PollVote {
+  id        String   @id @default(uuid()) @db.Uuid
+  pollId    String   @map("poll_id") @db.Uuid
+  userId    String   @map("user_id") @db.Uuid
+  optionId  String   @map("option_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  poll   Poll       @relation(fields: [pollId], references: [id], onDelete: Cascade)
+  user   Profile    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  option PollOption @relation(fields: [optionId], references: [id], onDelete: Cascade)
+
+  @@unique([pollId, userId])
+  @@index([optionId])
+  @@map("poll_votes")
 }

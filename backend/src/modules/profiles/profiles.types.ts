@@ -8,6 +8,9 @@ export interface ProfileRecord {
   displayName: string;
   headline: string;
   bio: string;
+  skills: string[];
+  isVerified: boolean;
+  onboardedAt: Date | null;
   avatarKey: string | null;
   coverKey: string | null;
   location: string | null;
@@ -34,8 +37,13 @@ export interface PublicProfileDto {
   displayName: string;
   headline: string;
   bio: string;
+  skills: string[];
+  isVerified: boolean;
+  onboardedAt: string | null;
   avatarKey: string | null;
+  avatarUrl: string | null;
   coverKey: string | null;
+  coverUrl: string | null;
   location: string | null;
   websiteUrl: string | null;
   profileVisibility: ProfileVisibility;
@@ -56,6 +64,8 @@ export interface UpdateProfileInput {
   displayName?: string;
   headline?: string;
   bio?: string;
+  skills?: string[];
+  onboardedAt?: Date | null;
   avatarKey?: string | null;
   coverKey?: string | null;
   location?: string | null;
@@ -84,4 +94,8 @@ export interface ProfileRepository extends AuthRoleLookup, BlockLookup {
   areConnected(userA: string, userB: string): Promise<boolean>;
   getAcceptedConnectionIds(userId: string): Promise<string[]>;
   getBlockedUserIds(userId: string): Promise<string[]>;
+  listSuggestions(options: {
+    excludeUserIds: string[];
+    limit: number;
+  }): Promise<ProfileRecord[]>;
 }

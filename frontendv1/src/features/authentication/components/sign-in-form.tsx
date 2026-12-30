@@ -94,7 +94,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
             placeholder="Email address"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
-            className="w-full rounded-2xl border border-[#E5E9E6] bg-[#F7F8F7] px-4 py-3.5 text-sm text-[#171A18] placeholder:text-[#747C76] transition-colors focus:border-[#171A18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B7F34A]"
+            className="w-full rounded-none border border-[#DCE2DE] bg-[#F7F8F7] px-4 py-3 text-[14px] text-[#171A18] placeholder:text-[#747C76] transition-[border-color,background-color] duration-150 focus:border-[#171A18] focus:bg-white focus:outline-none"
           />
         </div>
 
@@ -111,13 +111,13 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
               placeholder="Password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-2xl border border-[#E5E9E6] bg-[#F7F8F7] py-3.5 pl-4 pr-11 text-sm text-[#171A18] placeholder:text-[#747C76] transition-colors focus:border-[#171A18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B7F34A]"
+              className="w-full rounded-none border border-[#DCE2DE] bg-[#F7F8F7] py-3 pl-4 pr-11 text-[14px] text-[#171A18] placeholder:text-[#747C76] transition-[border-color,background-color] duration-150 focus:border-[#171A18] focus:bg-white focus:outline-none"
             />
             <button
               type="button"
               onClick={() => setShowPassword((prev) => !prev)}
               aria-label={showPassword ? "Hide password" : "Show password"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 rounded-lg p-1.5 text-[#747C76] hover:bg-[#EEF1EF] hover:text-[#171A18]"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-none p-1.5 text-[#58605A] hover:bg-[#EEF1EF] hover:text-[#171A18]"
             >
               {showPassword ? <EyeOffIcon className="h-4 w-4" /> : <EyeIcon className="h-4 w-4" />}
             </button>
@@ -125,7 +125,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
           <div className="mt-2 flex justify-end">
             <Link
               href="/forgot-password"
-              className="text-xs font-medium text-[#747C76] hover:text-[#171A18] hover:underline"
+              className="text-[12px] font-normal text-[#58605A] hover:text-[#171A18] hover:underline"
             >
               Forgot password?
             </Link>
@@ -136,7 +136,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
           <p
             role="alert"
             aria-live="polite"
-            className="rounded-xl border border-[#D95757]/25 bg-[#D95757]/10 px-3.5 py-2.5 text-xs font-medium text-[#B93838]"
+            className="rounded-none border-l-2 border-[#D95757] bg-[#FFEFE8] px-3.5 py-2.5 text-[12px] font-normal text-[#171A18]"
           >
             {error}
           </p>
@@ -145,7 +145,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
         <button
           type="submit"
           disabled={loading || oauthLoading !== null}
-          className="mt-1 inline-flex w-full items-center justify-center rounded-2xl bg-[#B7F34A] px-6 py-3.5 text-sm font-semibold text-[#171A18] shadow-xs transition-all hover:bg-[#A5E83A] active:scale-[0.99] disabled:opacity-60"
+          className="mt-1 inline-flex w-full items-center justify-center rounded-none bg-[#B7F34A] px-6 py-3 text-[14px] font-normal text-[#171A18] transition-[background-color] duration-150 hover:bg-[#A5E83A] disabled:opacity-60"
         >
           {loading ? "Signing in..." : "Sign In"}
         </button>
@@ -153,7 +153,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
 
       <div className="my-5 flex items-center gap-3">
         <span className="h-px flex-1 bg-[#E5E9E6]" />
-        <span className="text-xs font-medium text-[#747C76]">Or Login with</span>
+        <span className="text-[12px] font-normal text-[#58605A]">Or Login with</span>
         <span className="h-px flex-1 bg-[#E5E9E6]" />
       </div>
 
@@ -162,7 +162,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
           type="button"
           onClick={() => void handleOAuth("google")}
           disabled={loading || oauthLoading !== null}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#E5E9E6] bg-white px-4 py-3 text-sm font-medium text-[#171A18] transition-colors hover:bg-[#F7F8F7] disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-none border border-[#DCE2DE] bg-white px-4 py-2.5 text-[13px] font-normal text-[#171A18] transition-[background-color,border-color] duration-150 hover:border-[#171A18] hover:bg-[#F7F8F7] disabled:opacity-60"
         >
           <GoogleIcon className="h-4 w-4" />
           <span>{oauthLoading === "google" ? "Connecting..." : "Google"}</span>
@@ -171,7 +171,7 @@ export function SignInForm({ initialError = null }: { initialError?: string | nu
           type="button"
           onClick={() => void handleOAuth("github")}
           disabled={loading || oauthLoading !== null}
-          className="inline-flex items-center justify-center gap-2 rounded-2xl border border-[#E5E9E6] bg-white px-4 py-3 text-sm font-medium text-[#171A18] transition-colors hover:bg-[#F7F8F7] disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-2 rounded-none border border-[#DCE2DE] bg-white px-4 py-2.5 text-[13px] font-normal text-[#171A18] transition-[background-color,border-color] duration-150 hover:border-[#171A18] hover:bg-[#F7F8F7] disabled:opacity-60"
         >
           <GitHubIcon className="h-4 w-4" />
           <span>{oauthLoading === "github" ? "Connecting..." : "GitHub"}</span>

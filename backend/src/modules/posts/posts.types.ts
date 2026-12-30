@@ -14,11 +14,14 @@ export interface PostAuthorSummary {
   displayName: string;
   headline: string;
   avatarKey: string | null;
+  avatarUrl?: string | null;
+  isVerified?: boolean;
 }
 
 export interface PostRecord {
   id: string;
   authorId: string;
+  communityId?: string | null;
   body: string;
   visibility: PostVisibility;
   createdAt: Date;
@@ -35,12 +38,14 @@ export interface PostRecord {
 export interface PostDto {
   id: string;
   authorId: string;
+  communityId: string | null;
   author: PostAuthorSummary;
   body: string;
   visibility: PostVisibility;
   media: Array<{
     id: string;
     s3Key: string;
+    url: string | null;
     mediaType: string;
     sizeBytes: number;
   }>;
@@ -61,6 +66,7 @@ export interface CreatePostMediaInput {
 export interface CreatePostInput {
   body: string;
   visibility: PostVisibility;
+  communityId?: string | null;
   media?: CreatePostMediaInput[];
 }
 
@@ -73,6 +79,7 @@ export interface FeedQueryOptions {
   viewerId: string;
   connectedUserIds: string[];
   blockedUserIds: string[];
+  communityId?: string;
   limit: number;
   cursor?: { createdAt: Date; id: string };
 }

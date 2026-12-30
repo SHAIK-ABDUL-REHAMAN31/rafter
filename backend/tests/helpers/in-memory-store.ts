@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   ApplicationStatus,
+  CommunityRole,
   ConnectionStatus,
   ConversationType,
   CourseStatus,
@@ -9,9 +10,12 @@ import {
   JobStatus,
   PostVisibility,
   ProfileVisibility,
+  ProjectMemberRole,
+  ProjectStatus,
   ReactionType,
   ReportStatus,
   UploadStatus,
+  type BookmarkEntityType,
   type UploadPurpose,
   type UserRole,
 } from "@prisma/client";
@@ -23,11 +27,19 @@ import type {
   JobApplicationRecord,
 } from "../../src/modules/applications/applications.types";
 import type {
+  BookmarkRecord,
+  BookmarkRepository,
+} from "../../src/modules/bookmarks/bookmarks.types";
+import type {
   CommentRecord,
   CommentRepository,
   CreateCommentInput,
   ListCommentsOptions,
 } from "../../src/modules/comments/comments.types";
+import type {
+  CommunityRecord,
+  CommunityRepository,
+} from "../../src/modules/communities/communities.types";
 import type {
   CompanyRecord,
   CompanyRepository,
@@ -92,9 +104,16 @@ import type {
   UserSettingsRecord,
 } from "../../src/modules/profiles/profiles.types";
 import type {
+  ProjectRecord,
+  ProjectRepository,
+} from "../../src/modules/projects/projects.types";
+import type {
   ReactionRepository,
   ReactionSummaryDto,
 } from "../../src/modules/reactions/reactions.types";
+import type {
+  SearchRepository,
+} from "../../src/modules/search/search.types";
 import type {
   CreateUploadInput,
   UploadRecord,
@@ -175,6 +194,7 @@ export class InMemoryS3StorageClient implements S3StorageClient {
 interface StoredPost {
   id: string;
   authorId: string;
+  communityId?: string | null;
   body: string;
   visibility: PostVisibility;
   createdAt: Date;
@@ -291,6 +311,11 @@ export class InMemoryDatabase {
   public courses = new Map<string, CourseRecord>();
   public reports = new Map<string, ReportRecord>();
   public auditEvents: AuditEventRecord[] = [];
+  public bookmarks = new Map<string, BookmarkRecord>();
+  public communities = new Map<string, Omit<CommunityRecord, "viewerRole">>();
+  public communityMembers = new Map<string, Map<string, CommunityRole>>();
+  public projects = new Map<string, Omit<ProjectRecord, "viewerRole" | "memberCount" | "owner">>();
+  public projectMembers = new Map<string, Map<string, ProjectMemberRole>>();
   private timeTick = 0;
 
   nextDate(): Date {
@@ -324,6 +349,9 @@ export class InMemoryDatabase {
       displayName: overrides.displayName ?? overrides.username,
       headline: overrides.headline ?? "",
       bio: overrides.bio ?? "",
+      skills: overrides.skills ?? [],
+      isVerified: overrides.isVerified ?? false,
+      onboardedAt: overrides.onboardedAt ?? null,
       avatarKey: overrides.avatarKey ?? null,
       coverKey: overrides.coverKey ?? null,
       location: overrides.location ?? null,
@@ -362,6 +390,10 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
   events: EventRepository;
   courses: CourseRepository;
   moderation: ModerationRepository;
+  bookmarks: BookmarkRepository;
+  communities: CommunityRepository;
+  projects: ProjectRepository;
+  search: SearchRepository;
 } {
   const profiles: ProfileRepository = {
     async findRoleAndStatusById(userId) {
@@ -409,6 +441,8 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
         ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
         ...(input.headline !== undefined ? { headline: input.headline } : {}),
         ...(input.bio !== undefined ? { bio: input.bio } : {}),
+        ...(input.skills !== undefined ? { skills: input.skills } : {}),
+        ...(input.onboardedAt !== undefined ? { onboardedAt: input.onboardedAt } : {}),
         ...(input.avatarKey !== undefined ? { avatarKey: input.avatarKey } : {}),
         ...(input.coverKey !== undefined ? { coverKey: input.coverKey } : {}),
         ...(input.location !== undefined ? { location: input.location } : {}),
@@ -472,6 +506,22 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
       }
       return ids;
     },
+    async listSuggestions({ excludeUserIds, limit }) {
+      const excluded = new Set(excludeUserIds);
+      return Array.from(db.profiles.values())
+        .filter(
+          (p) =>
+            p.isActive &&
+            p.profileVisibility === ProfileVisibility.PUBLIC &&
+            !excluded.has(p.id),
+        )
+        .sort(
+          (a, b) =>
+            Number(b.isVerified) - Number(a.isVerified) ||
+            b.createdAt.getTime() - a.createdAt.getTime(),
+        )
+        .slice(0, limit);
+    },
   };
 
   function hydratePost(stored: StoredPost, viewerId?: string): PostRecord {
@@ -514,6 +564,7 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
       const post: StoredPost = {
         id: randomUUID(),
         authorId,
+        communityId: input.communityId ?? null,
         body: input.body,
         visibility: input.visibility,
         createdAt: now,
@@ -557,6 +608,7 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
         .filter((p) => {
           if (p.deletedAt !== null) return false;
           if (blockedSet.has(p.authorId)) return false;
+          if (options.communityId && p.communityId !== options.communityId) return false;
           const visible =
             p.authorId === options.viewerId ||
             p.visibility === PostVisibility.PUBLIC ||
@@ -1662,6 +1714,391 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
     },
   };
 
+  const bookmarks: BookmarkRepository = {
+    async upsertBookmark(userId, entityType: BookmarkEntityType, entityId) {
+      const key = `${userId}:${entityType}:${entityId}`;
+      const existing = db.bookmarks.get(key);
+      if (existing) return existing;
+      const record: BookmarkRecord = {
+        id: randomUUID(),
+        userId,
+        entityType,
+        entityId,
+        createdAt: db.nextDate(),
+      };
+      db.bookmarks.set(key, record);
+      return record;
+    },
+    async removeBookmark(userId, entityType, entityId) {
+      return db.bookmarks.delete(`${userId}:${entityType}:${entityId}`);
+    },
+    async listBookmarks({ userId, entityType, limit, cursor }) {
+      return Array.from(db.bookmarks.values())
+        .filter((b) => {
+          if (b.userId !== userId) return false;
+          if (entityType && b.entityType !== entityType) return false;
+          if (cursor) {
+            return (
+              b.createdAt.getTime() < cursor.createdAt.getTime() ||
+              (b.createdAt.getTime() === cursor.createdAt.getTime() && b.id < cursor.id)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime() || b.id.localeCompare(a.id))
+        .slice(0, limit + 1);
+    },
+  };
+
+  function hydrateCommunity(id: string, viewerId?: string): CommunityRecord | null {
+    const base = db.communities.get(id);
+    if (!base) return null;
+    const members = db.communityMembers.get(id) ?? new Map<string, CommunityRole>();
+    return {
+      ...base,
+      memberCount: members.size,
+      viewerRole: viewerId ? (members.get(viewerId) ?? null) : null,
+    };
+  }
+
+  const communities: CommunityRepository = {
+    async createCommunity(creatorId, input) {
+      for (const c of db.communities.values()) {
+        if (c.slug === input.slug) throw Errors.conflict("Slug already exists");
+      }
+      const now = db.nextDate();
+      const id = randomUUID();
+      db.communities.set(id, {
+        id,
+        name: input.name,
+        slug: input.slug,
+        description: input.description ?? "",
+        category: input.category ?? "general",
+        coverKey: null,
+        avatarKey: null,
+        createdBy: creatorId,
+        isPrivate: input.isPrivate ?? false,
+        memberCount: 1,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const members = new Map<string, CommunityRole>();
+      members.set(creatorId, CommunityRole.ADMIN);
+      db.communityMembers.set(id, members);
+      return hydrateCommunity(id, creatorId)!;
+    },
+    async findByIdentifier(idOrSlug, viewerId) {
+      if (UUID_REGEX.test(idOrSlug)) return hydrateCommunity(idOrSlug, viewerId);
+      for (const c of db.communities.values()) {
+        if (c.slug === idOrSlug.toLowerCase()) return hydrateCommunity(c.id, viewerId);
+      }
+      return null;
+    },
+    async listCommunities({ viewerId, q, category, limit }) {
+      const needle = q?.toLowerCase();
+      return Array.from(db.communities.values())
+        .filter((c) => {
+          if (category && c.category.toLowerCase() !== category.toLowerCase()) return false;
+          if (needle) {
+            return (
+              c.name.toLowerCase().includes(needle) ||
+              c.description.toLowerCase().includes(needle) ||
+              c.category.toLowerCase().includes(needle)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, limit + 1)
+        .map((c) => hydrateCommunity(c.id, viewerId)!);
+    },
+    async updateCommunity(id, input, viewerId) {
+      const existing = db.communities.get(id)!;
+      db.communities.set(id, {
+        ...existing,
+        ...(input.name !== undefined ? { name: input.name } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.category !== undefined ? { category: input.category } : {}),
+        ...(input.isPrivate !== undefined ? { isPrivate: input.isPrivate } : {}),
+        ...(input.coverKey !== undefined ? { coverKey: input.coverKey } : {}),
+        ...(input.avatarKey !== undefined ? { avatarKey: input.avatarKey } : {}),
+        updatedAt: db.nextDate(),
+      });
+      return hydrateCommunity(id, viewerId)!;
+    },
+    async joinCommunity(communityId, userId) {
+      const members = db.communityMembers.get(communityId) ?? new Map<string, CommunityRole>();
+      if (!members.has(userId)) members.set(userId, CommunityRole.MEMBER);
+      db.communityMembers.set(communityId, members);
+      return hydrateCommunity(communityId, userId)!;
+    },
+    async leaveCommunity(communityId, userId) {
+      const members = db.communityMembers.get(communityId);
+      members?.delete(userId);
+      return hydrateCommunity(communityId, userId)!;
+    },
+    async isMember(communityId, userId) {
+      return db.communityMembers.get(communityId)?.has(userId) ?? false;
+    },
+  };
+
+  function hydrateProject(id: string, viewerId?: string): ProjectRecord | null {
+    const base = db.projects.get(id);
+    if (!base) return null;
+    const owner = db.profiles.get(base.ownerId)!;
+    const members = db.projectMembers.get(id) ?? new Map<string, ProjectMemberRole>();
+    const acceptedCount = Array.from(members.values()).filter(
+      (r) => r !== ProjectMemberRole.PENDING,
+    ).length;
+    return {
+      ...base,
+      owner: {
+        id: owner.id,
+        username: owner.username,
+        displayName: owner.displayName,
+        avatarKey: owner.avatarKey,
+      },
+      memberCount: Math.max(1, acceptedCount),
+      viewerRole: viewerId ? (members.get(viewerId) ?? null) : null,
+    };
+  }
+
+  const projects: ProjectRepository = {
+    async createProject(ownerId, input) {
+      const now = db.nextDate();
+      const id = randomUUID();
+      db.projects.set(id, {
+        id,
+        ownerId,
+        title: input.title,
+        slug: input.slug,
+        description: input.description ?? "",
+        status: input.status ?? ProjectStatus.RECRUITING,
+        repoUrl: input.repoUrl ?? null,
+        demoUrl: input.demoUrl ?? null,
+        skills: input.skills ?? [],
+        coverKey: null,
+        createdAt: now,
+        updatedAt: now,
+      });
+      const members = new Map<string, ProjectMemberRole>();
+      members.set(ownerId, ProjectMemberRole.OWNER);
+      db.projectMembers.set(id, members);
+      return hydrateProject(id, ownerId)!;
+    },
+    async findByIdentifier(idOrSlug, viewerId) {
+      if (UUID_REGEX.test(idOrSlug)) return hydrateProject(idOrSlug, viewerId);
+      for (const p of db.projects.values()) {
+        if (p.slug === idOrSlug.toLowerCase()) return hydrateProject(p.id, viewerId);
+      }
+      return null;
+    },
+    async listProjects({ viewerId, q, status, limit }) {
+      const needle = q?.toLowerCase();
+      return Array.from(db.projects.values())
+        .filter((p) => {
+          if (status && p.status !== status) return false;
+          if (needle) {
+            return (
+              p.title.toLowerCase().includes(needle) ||
+              p.description.toLowerCase().includes(needle)
+            );
+          }
+          return true;
+        })
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, limit + 1)
+        .map((p) => hydrateProject(p.id, viewerId)!);
+    },
+    async updateProject(id, input, viewerId) {
+      const existing = db.projects.get(id)!;
+      db.projects.set(id, {
+        ...existing,
+        ...(input.title !== undefined ? { title: input.title } : {}),
+        ...(input.description !== undefined ? { description: input.description } : {}),
+        ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.repoUrl !== undefined ? { repoUrl: input.repoUrl } : {}),
+        ...(input.demoUrl !== undefined ? { demoUrl: input.demoUrl } : {}),
+        ...(input.skills !== undefined ? { skills: input.skills } : {}),
+        ...(input.coverKey !== undefined ? { coverKey: input.coverKey } : {}),
+        updatedAt: db.nextDate(),
+      });
+      return hydrateProject(id, viewerId)!;
+    },
+    async requestJoin(projectId, userId) {
+      const members = db.projectMembers.get(projectId) ?? new Map<string, ProjectMemberRole>();
+      if (!members.has(userId)) members.set(userId, ProjectMemberRole.PENDING);
+      db.projectMembers.set(projectId, members);
+      return hydrateProject(projectId, userId)!;
+    },
+    async updateMemberRole(projectId, userId, role, viewerId) {
+      const members = db.projectMembers.get(projectId) ?? new Map<string, ProjectMemberRole>();
+      if (role === "REJECT") {
+        members.delete(userId);
+      } else {
+        members.set(userId, role);
+      }
+      db.projectMembers.set(projectId, members);
+      return hydrateProject(projectId, viewerId)!;
+    },
+  };
+
+  const search: SearchRepository = {
+    async search({ q, type, limit, viewerId, blockedUserIds, connectedUserIds }) {
+      const needle = q.toLowerCase();
+      const blocked = new Set(blockedUserIds);
+      const connected = new Set(connectedUserIds);
+      const include = (t: string) => type === "all" || type === t;
+
+      const people = include("people")
+        ? Array.from(db.profiles.values())
+            .filter(
+              (p) =>
+                p.isActive &&
+                p.profileVisibility === ProfileVisibility.PUBLIC &&
+                !blocked.has(p.id) &&
+                (p.username.toLowerCase().includes(needle) ||
+                  p.displayName.toLowerCase().includes(needle) ||
+                  p.headline.toLowerCase().includes(needle)),
+            )
+            .slice(0, limit)
+            .map((p) => ({
+              id: p.id,
+              username: p.username,
+              displayName: p.displayName,
+              headline: p.headline,
+              avatarKey: p.avatarKey,
+              isVerified: p.isVerified,
+            }))
+        : [];
+
+      const posts = include("posts")
+        ? Array.from(db.posts.values())
+            .filter((p) => {
+              if (p.deletedAt !== null || blocked.has(p.authorId)) return false;
+              if (!p.body.toLowerCase().includes(needle)) return false;
+              if (p.visibility === PostVisibility.PUBLIC) return true;
+              if (viewerId && p.authorId === viewerId) return true;
+              return p.visibility === PostVisibility.CONNECTIONS && connected.has(p.authorId);
+            })
+            .slice(0, limit)
+            .map((p) => {
+              const author = db.profiles.get(p.authorId)!;
+              return {
+                id: p.id,
+                authorId: p.authorId,
+                authorUsername: author.username,
+                authorDisplayName: author.displayName,
+                body: p.body,
+                createdAt: p.createdAt.toISOString(),
+              };
+            })
+        : [];
+
+      const jobs = include("jobs")
+        ? Array.from(db.jobs.values())
+            .filter(
+              (j) =>
+                j.status === JobStatus.PUBLISHED &&
+                (j.title.toLowerCase().includes(needle) ||
+                  j.description.toLowerCase().includes(needle) ||
+                  j.location.toLowerCase().includes(needle)),
+            )
+            .slice(0, limit)
+            .map((j) => ({
+              id: j.id,
+              title: j.title,
+              companyName: db.companies.get(j.companyId)?.name ?? "",
+              location: j.location,
+              workplaceType: j.workplaceType,
+              employmentType: j.employmentType,
+            }))
+        : [];
+
+      const events = include("events")
+        ? Array.from(db.events.values())
+            .filter(
+              (e) =>
+                e.status === EventStatus.PUBLISHED &&
+                (e.title.toLowerCase().includes(needle) ||
+                  e.description.toLowerCase().includes(needle) ||
+                  e.location.toLowerCase().includes(needle)),
+            )
+            .slice(0, limit)
+            .map((e) => ({
+              id: e.id,
+              title: e.title,
+              location: e.location,
+              startsAt: e.startsAt.toISOString(),
+            }))
+        : [];
+
+      const courses = include("courses")
+        ? Array.from(db.courses.values())
+            .filter(
+              (c) =>
+                c.status === CourseStatus.PUBLISHED &&
+                (c.title.toLowerCase().includes(needle) ||
+                  c.description.toLowerCase().includes(needle) ||
+                  c.category.toLowerCase().includes(needle)),
+            )
+            .slice(0, limit)
+            .map((c) => ({
+              id: c.id,
+              title: c.title,
+              category: c.category,
+              level: c.level,
+            }))
+        : [];
+
+      const communityItems = include("communities")
+        ? Array.from(db.communities.values())
+            .filter(
+              (c) =>
+                c.name.toLowerCase().includes(needle) ||
+                c.description.toLowerCase().includes(needle),
+            )
+            .slice(0, limit)
+            .map((c) => ({
+              id: c.id,
+              name: c.name,
+              slug: c.slug,
+              category: c.category,
+              memberCount: db.communityMembers.get(c.id)?.size ?? 0,
+            }))
+        : [];
+
+      const projectItems = include("projects")
+        ? Array.from(db.projects.values())
+            .filter(
+              (p) =>
+                p.title.toLowerCase().includes(needle) ||
+                p.description.toLowerCase().includes(needle),
+            )
+            .slice(0, limit)
+            .map((p) => ({
+              id: p.id,
+              title: p.title,
+              slug: p.slug,
+              status: p.status,
+              skills: p.skills,
+            }))
+        : [];
+
+      return {
+        query: q,
+        type,
+        people,
+        posts,
+        jobs,
+        events,
+        courses,
+        communities: communityItems,
+        projects: projectItems,
+      };
+    },
+  };
+
   return {
     profiles,
     posts,
@@ -1677,5 +2114,9 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
     events,
     courses,
     moderation,
+    bookmarks,
+    communities,
+    projects,
+    search,
   };
 }

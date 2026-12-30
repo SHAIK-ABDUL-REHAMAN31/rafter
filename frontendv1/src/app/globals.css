@@ -23,15 +23,15 @@
   --color-warning: #e9b93f;
   --color-error: #d95757;
 
-  /* Radii & Shadows */
-  --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-xl: 28px;
-  --radius-pill: 999px;
+  /* Radii & Shadows — razor-sharp architectural system (zero rounded AI-slop boxes) */
+  --radius-sm: 0px;
+  --radius-md: 0px;
+  --radius-lg: 0px;
+  --radius-xl: 0px;
+  --radius-pill: 0px;
 
-  --shadow-card: 0 8px 28px rgba(20, 28, 22, 0.06);
-  --shadow-floating: 0 12px 36px rgba(20, 28, 22, 0.1);
+  --shadow-card: none;
+  --shadow-floating: 0 4px 16px rgba(23, 26, 24, 0.08);
 
   /* Typography */
   --font-display: var(--font-manrope), "Manrope", ui-sans-serif, system-ui, sans-serif;

@@ -54,17 +54,41 @@ export interface DemoCommunity {
   badgeColor: string;
 }
 
+export type DemoPostKind = "post" | "project" | "job" | "course" | "community" | "event";
+
+export interface DemoPostPoll {
+  question?: string;
+  options: { id: string; label: string; votes: number }[];
+  endsLabel: string;
+}
+
+export interface DemoPostLinkPreview {
+  url: string;
+  domain: string;
+  title: string;
+  description?: string;
+}
+
 export interface DemoPost {
   id: string;
   communityId: string;
   communityName: string;
   authorName: string;
+  authorHandle?: string;
+  verified?: boolean;
   timeAgo: string;
   title: string;
   body: string;
   likes: number;
   comments: number;
+  reposts?: number;
+  views?: number;
   tag: string;
+  kind?: DemoPostKind;
+  images?: { src: string; alt: string }[];
+  linkPreview?: DemoPostLinkPreview;
+  poll?: DemoPostPoll;
+  href?: string;
 }
 
 export interface DemoEvent {
@@ -459,38 +483,138 @@ export const INITIAL_POSTS: DemoPost[] = [
   {
     id: "post-1",
     communityId: "web-developers",
-    communityName: "Tech Community",
+    communityName: "Web Developers",
     authorName: "Ananya Sharma",
-    timeAgo: "2h ago",
-    title: "Best resources to learn React in 2025?",
-    body: "Looking for hands-on project guides that cover React 19, Server Components, and clean TypeScript patterns. What helped you most?",
+    authorHandle: "@ananya_ux",
+    verified: true,
+    timeAgo: "2h",
+    title: "Best resources to learn React 19 in 2025?",
+    body: "Looking for hands-on project guides that cover React 19, Server Components, and clean TypeScript patterns. Drop the single course or repo that helped you most.",
     likes: 48,
     comments: 19,
+    reposts: 11,
+    views: 1840,
     tag: "React",
+    kind: "community",
   },
   {
     id: "post-2",
     communityId: "web-developers",
     communityName: "Web Developers",
     authorName: "Rahul Mehta",
-    timeAgo: "4h ago",
+    authorHandle: "@rahul_builds",
+    verified: true,
+    timeAgo: "4h",
     title: "How we cut Next.js bundle size by 38% before launch",
-    body: "Switched heavy icon imports to tree-shaken SVGs, moved data formatting server-side, and loaded Clash Display locally.",
+    body: "Switched heavy icon imports to inline SVGs, moved data formatting server-side, and trimmed unused client providers across authenticated routes.",
     likes: 92,
     comments: 24,
+    reposts: 31,
+    views: 4210,
     tag: "Next.js",
+    kind: "course",
+    linkPreview: {
+      url: "https://rafter-xi.vercel.app/learn/nextjs-masterclass",
+      domain: "rafter.app/learn",
+      title: "Next.js Masterclass — App Router & Performance",
+      description: "Architecture notes, Server Components, streaming, and bundle audits.",
+    },
+    href: "/learn/nextjs-masterclass",
   },
   {
     id: "post-3",
     communityId: "students-hub",
     communityName: "Students Hub",
     authorName: "Rehaman",
-    timeAgo: "6h ago",
-    title: "Looking for 2 teammates for the Rafter Hackathon!",
-    body: "We are building an AI skill-matching workspace for students and mentors. Need a backend dev and a UI designer.",
+    authorHandle: "@rehaman_techverse",
+    verified: true,
+    timeAgo: "6h",
+    title: "Looking for 2 teammates for the Rafter Hackathon",
+    body: "Building an AI skill-matching workspace for students and mentors. Need one backend engineer and one product designer who cares about fast, clean UI.",
     likes: 34,
     comments: 11,
+    reposts: 9,
+    views: 1290,
     tag: "Hackathon",
+    kind: "event",
+    images: [
+      {
+        src: "/illustrations/ecosystem-welcome.jpg",
+        alt: "Builders collaborating during the Rafter Hackathon",
+      },
+    ],
+    href: "/events/rafter-hackathon",
+  },
+  {
+    id: "post-4",
+    communityId: "designers-community",
+    communityName: "Designers Community",
+    authorName: "Sarah Khan",
+    authorHandle: "@sarah_studio",
+    verified: false,
+    timeAgo: "9h",
+    title: "Which layout reads cleaner for career feeds?",
+    body: "Testing tight hairline dividers vs individual boxed cards on mobile. Curious what you prefer when scanning 30+ posts a day.",
+    likes: 61,
+    comments: 27,
+    reposts: 6,
+    views: 2560,
+    tag: "UI/UX",
+    kind: "community",
+    poll: {
+      options: [
+        { id: "opt-hairlines", label: "Flat hairline dividers", votes: 142 },
+        { id: "opt-cards", label: "Separate boxed cards", votes: 51 },
+        { id: "opt-compact", label: "Compact list rows", votes: 38 },
+      ],
+      endsLabel: "2 days left",
+    },
+  },
+  {
+    id: "post-5",
+    communityId: "web-developers",
+    communityName: "Web Developers",
+    authorName: "Dev Patel",
+    authorHandle: "@devinspire",
+    verified: true,
+    timeAgo: "1d",
+    title: "Shipping Campus Event Radar — looking for feedback",
+    body: "A single feed to track campus hackathons, design critiques, and local meetups. Sharing two preview captures from the build sprint.",
+    likes: 77,
+    comments: 15,
+    reposts: 14,
+    views: 3180,
+    tag: "Project",
+    kind: "project",
+    images: [
+      {
+        src: "/illustrations/slide-learn.jpg",
+        alt: "Students reviewing a learning dashboard together",
+      },
+      {
+        src: "/illustrations/slide-opportunities.jpg",
+        alt: "Builders launching projects and opportunities",
+      },
+    ],
+    href: "/projects",
+  },
+  {
+    id: "post-6",
+    communityId: "web-developers",
+    communityName: "Jobs",
+    authorName: "RAFTER Careers",
+    authorHandle: "@rafter_jobs",
+    verified: true,
+    timeAgo: "1d",
+    title: "Frontend Developer — Google (Remote)",
+    body: "Full-time role focused on React, TypeScript, and accessible design systems. Review requirements and apply directly from the Jobs tab.",
+    likes: 118,
+    comments: 9,
+    reposts: 44,
+    views: 5920,
+    tag: "Jobs",
+    kind: "job",
+    href: "/jobs/frontend-developer-google",
   },
 ];
 

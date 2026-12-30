@@ -42,6 +42,7 @@ export const createPostSchema = z
   .object({
     body: safePlainText(1, 3000, "body"),
     visibility: z.nativeEnum(PostVisibility).default(PostVisibility.PUBLIC),
+    communityId: z.string().uuid("communityId must be a valid UUID").nullable().optional(),
     media: z
       .array(postMediaSchema)
       .max(MAX_MEDIA_ATTACHMENTS, `Cannot attach more than ${MAX_MEDIA_ATTACHMENTS} items`)

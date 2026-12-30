@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { manrope } from "@/lib/fonts";
+import { ToastProvider } from "@/components/ui/toast";
 import { RafterDemoProvider } from "@/providers/rafter-demo-provider";
 import "./globals.css";
 
@@ -16,7 +17,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${manrope.variable} ${manrope.className} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col bg-[#F7F8F7] text-[#171A18] font-sans font-normal">
-        <RafterDemoProvider>{children}</RafterDemoProvider>
+        <ToastProvider>
+          <RafterDemoProvider>{children}</RafterDemoProvider>
+        </ToastProvider>
       </body>
     </html>
   );

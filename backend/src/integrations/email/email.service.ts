@@ -27,6 +27,7 @@ export interface SesEmailConfig {
   region: string;
   fromEmail?: string;
   configurationSet?: string;
+  resolveRecipientEmail?: (userId: string) => Promise<string | null>;
 }
 
 interface RenderedTemplate {
@@ -72,11 +73,11 @@ export function renderEmailTemplate(message: EmailMessage): RenderedTemplate {
   const html = `<!DOCTYPE html>
 <html lang="en">
   <body style="font-family: 'Manrope', Arial, sans-serif; color: #171a18; background: #f7f8f7; padding: 24px;">
-    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e9e6; border-radius: 16px; padding: 24px;">
+    <div style="max-width: 520px; margin: 0 auto; background: #ffffff; border: 1px solid #e5e9e6; border-radius: 0px; padding: 24px;">
       <p style="font-size: 16px; margin: 0 0 12px 0;">${escapeHtml(intro)}</p>
       ${
         details
-          ? `<pre style="font-family: monospace; font-size: 12px; background: #f7f8f7; padding: 12px; border-radius: 8px; white-space: pre-wrap;">${escapeHtml(details)}</pre>`
+          ? `<pre style="font-family: monospace; font-size: 12px; background: #f7f8f7; padding: 12px; border-radius: 0px; white-space: pre-wrap;">${escapeHtml(details)}</pre>`
           : ""
       }
       <p style="font-size: 13px; color: #747c76; margin: 20px 0 0 0;">— The RAFTER Team</p>
@@ -110,6 +111,7 @@ export class SesEmailDispatcher implements EmailDispatcher {
   private readonly client: SESClient;
   private readonly fromEmail: string;
   private readonly configurationSet?: string;
+  private readonly resolveRecipientEmail?: (userId: string) => Promise<string | null>;
 
   constructor(
     config: SesEmailConfig,
@@ -121,11 +123,20 @@ export class SesEmailDispatcher implements EmailDispatcher {
     }
     this.fromEmail = config.fromEmail;
     this.configurationSet = config.configurationSet;
+    this.resolveRecipientEmail = config.resolveRecipientEmail;
     this.client = clientOverride ?? new SESClient({ region: config.region });
   }
 
   async enqueue(message: EmailMessage): Promise<void> {
-    if (!message.toEmail) {
+    let recipientEmail = message.toEmail;
+    if (!recipientEmail && this.resolveRecipientEmail) {
+      try {
+        recipientEmail = (await this.resolveRecipientEmail(message.toUserId)) ?? undefined;
+      } catch {
+        recipientEmail = undefined;
+      }
+    }
+    if (!recipientEmail) {
       this.logger.debug(
         { toUserId: message.toUserId, template: message.template },
         "Skipping SES send because recipient email address is unavailable",
@@ -138,7 +149,7 @@ export class SesEmailDispatcher implements EmailDispatcher {
       await this.client.send(
         new SendEmailCommand({
           Source: this.fromEmail,
-          Destination: { ToAddresses: [message.toEmail] },
+          Destination: { ToAddresses: [recipientEmail] },
           ...(this.configurationSet
             ? { ConfigurationSetName: this.configurationSet }
             : {}),

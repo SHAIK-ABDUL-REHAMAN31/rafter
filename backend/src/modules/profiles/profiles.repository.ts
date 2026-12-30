@@ -124,6 +124,8 @@ export class PrismaProfileRepository implements ProfileRepository {
           ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
           ...(input.headline !== undefined ? { headline: input.headline } : {}),
           ...(input.bio !== undefined ? { bio: input.bio } : {}),
+          ...(input.skills !== undefined ? { skills: input.skills } : {}),
+          ...(input.onboardedAt !== undefined ? { onboardedAt: input.onboardedAt } : {}),
           ...(input.avatarKey !== undefined ? { avatarKey: input.avatarKey } : {}),
           ...(input.coverKey !== undefined ? { coverKey: input.coverKey } : {}),
           ...(input.location !== undefined ? { location: input.location } : {}),
@@ -224,5 +226,22 @@ export class PrismaProfileRepository implements ProfileRepository {
     return rows.map((row) =>
       row.blockerId === userId ? row.blockedId : row.blockerId,
     );
+  }
+
+  async listSuggestions(options: {
+    excludeUserIds: string[];
+    limit: number;
+  }): Promise<ProfileRecord[]> {
+    return this.prisma.profile.findMany({
+      where: {
+        isActive: true,
+        profileVisibility: "PUBLIC",
+        ...(options.excludeUserIds.length > 0
+          ? { id: { notIn: options.excludeUserIds } }
+          : {}),
+      },
+      orderBy: [{ isVerified: "desc" }, { createdAt: "desc" }],
+      take: options.limit,
+    });
   }
 }

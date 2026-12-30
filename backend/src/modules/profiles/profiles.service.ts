@@ -1,4 +1,5 @@
 import { requireAuthenticatedUser, requireNotBlocked } from "../../core/policies/authorization";
+import { SignedUrlResolver } from "../../integrations/s3/signed-url-resolver";
 import type { AuthenticatedUser } from "../../types/express";
 import { Errors } from "../../utils/errors";
 import { normalizeUsername } from "../../utils/sanitize";
@@ -12,15 +13,23 @@ import type {
   UserSettingsRecord,
 } from "./profiles.types";
 
-export function toPublicProfileDto(profile: ProfileRecord): PublicProfileDto {
+export function toPublicProfileDto(
+  profile: ProfileRecord,
+  resolvedUrls?: { avatarUrl?: string | null; coverUrl?: string | null },
+): PublicProfileDto {
   return {
     id: profile.id,
     username: profile.username,
     displayName: profile.displayName,
     headline: profile.headline,
     bio: profile.bio,
+    skills: profile.skills,
+    isVerified: profile.isVerified,
+    onboardedAt: profile.onboardedAt ? profile.onboardedAt.toISOString() : null,
     avatarKey: profile.avatarKey,
+    avatarUrl: resolvedUrls?.avatarUrl ?? null,
     coverKey: profile.coverKey,
+    coverUrl: resolvedUrls?.coverUrl ?? null,
     location: profile.location,
     websiteUrl: profile.websiteUrl,
     profileVisibility: profile.profileVisibility,
@@ -31,9 +40,10 @@ export function toPublicProfileDto(profile: ProfileRecord): PublicProfileDto {
 function toMyProfileDto(
   profile: ProfileRecord,
   settings: UserSettingsRecord,
+  resolvedUrls?: { avatarUrl?: string | null; coverUrl?: string | null },
 ): MyProfileDto {
   return {
-    ...toPublicProfileDto(profile),
+    ...toPublicProfileDto(profile, resolvedUrls),
     role: profile.role,
     settings: {
       emailNotifications: settings.emailNotifications,
@@ -44,7 +54,29 @@ function toMyProfileDto(
 }
 
 export class ProfileService {
-  constructor(private readonly repo: ProfileRepository) {}
+  constructor(
+    private readonly repo: ProfileRepository,
+    private readonly urlResolver: SignedUrlResolver = new SignedUrlResolver(),
+  ) {}
+
+  private async mapPublic(profile: ProfileRecord): Promise<PublicProfileDto> {
+    const [avatarUrl, coverUrl] = await Promise.all([
+      this.urlResolver.resolve(profile.avatarKey),
+      this.urlResolver.resolve(profile.coverKey),
+    ]);
+    return toPublicProfileDto(profile, { avatarUrl, coverUrl });
+  }
+
+  private async mapMe(
+    profile: ProfileRecord,
+    settings: UserSettingsRecord,
+  ): Promise<MyProfileDto> {
+    const [avatarUrl, coverUrl] = await Promise.all([
+      this.urlResolver.resolve(profile.avatarKey),
+      this.urlResolver.resolve(profile.coverKey),
+    ]);
+    return toMyProfileDto(profile, settings, { avatarUrl, coverUrl });
+  }
 
   async getMe(authUser: AuthenticatedUser | undefined): Promise<MyProfileDto> {
     const user = requireAuthenticatedUser(authUser);
@@ -52,12 +84,12 @@ export class ProfileService {
     if (!profile.isActive) {
       throw Errors.forbidden("Account is deactivated");
     }
-    return toMyProfileDto(profile, settings);
+    return this.mapMe(profile, settings);
   }
 
   async updateMe(
     authUser: AuthenticatedUser | undefined,
-    input: UpdateProfileInput,
+    input: UpdateProfileInput & { onboarded?: boolean },
   ): Promise<MyProfileDto> {
     const user = requireAuthenticatedUser(authUser);
     const { profile, settings } = await this.repo.ensureProfile(user.id, user.email);
@@ -65,24 +97,53 @@ export class ProfileService {
       throw Errors.forbidden("Account is deactivated");
     }
 
-    if (input.username) {
-      const normalized = normalizeUsername(input.username);
+    const { onboarded, ...rest } = input;
+    let payload: UpdateProfileInput = { ...rest };
+
+    if (payload.username) {
+      const normalized = normalizeUsername(payload.username);
       const taken = await this.repo.isUsernameTaken(normalized, user.id);
       if (taken) {
         throw Errors.conflict("Username is already taken");
       }
-      input = { ...input, username: normalized };
+      payload = { ...payload, username: normalized };
     }
 
-    if (input.avatarKey && !input.avatarKey.startsWith(`uploads/avatar/${user.id}/`)) {
+    if (onboarded === true && !profile.onboardedAt) {
+      payload = { ...payload, onboardedAt: new Date() };
+    }
+
+    if (payload.avatarKey && !payload.avatarKey.startsWith(`uploads/avatar/${user.id}/`)) {
       throw Errors.forbidden("Avatar key does not belong to the authenticated user");
     }
-    if (input.coverKey && !input.coverKey.startsWith(`uploads/cover/${user.id}/`)) {
+    if (payload.coverKey && !payload.coverKey.startsWith(`uploads/cover/${user.id}/`)) {
       throw Errors.forbidden("Cover key does not belong to the authenticated user");
     }
 
-    const updated = await this.repo.updateProfile(user.id, input);
-    return toMyProfileDto(updated, settings);
+    const updated = await this.repo.updateProfile(user.id, payload);
+    return this.mapMe(updated, settings);
+  }
+
+  async listSuggestions(
+    viewer: AuthenticatedUser | undefined,
+    limit: number,
+  ): Promise<PublicProfileDto[]> {
+    const excludeSet = new Set<string>();
+    if (viewer) {
+      excludeSet.add(viewer.id);
+      const [connectedIds, blockedIds] = await Promise.all([
+        this.repo.getAcceptedConnectionIds(viewer.id),
+        this.repo.getBlockedUserIds(viewer.id),
+      ]);
+      for (const id of connectedIds) excludeSet.add(id);
+      for (const id of blockedIds) excludeSet.add(id);
+    }
+
+    const rows = await this.repo.listSuggestions({
+      excludeUserIds: Array.from(excludeSet),
+      limit,
+    });
+    return Promise.all(rows.map((row) => this.mapPublic(row)));
   }
 
   async updateMySettings(
@@ -140,6 +201,6 @@ export class ProfileService {
       }
     }
 
-    return toPublicProfileDto(target);
+    return this.mapPublic(target);
   }
 }

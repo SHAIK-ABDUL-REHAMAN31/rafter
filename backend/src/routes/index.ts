@@ -1,16 +1,25 @@
 import { Router } from "express";
 import type { EmailDispatcher } from "../integrations/email/email.service";
 import type { S3StorageClient } from "../integrations/s3/s3.client";
+import { SignedUrlResolver } from "../integrations/s3/signed-url-resolver";
 import type { AuthMiddlewares } from "../middleware/auth.middleware";
 import { createRateLimiter } from "../middleware/rate-limit.middleware";
 import { ApplicationController } from "../modules/applications/applications.controller";
 import { createApplicationRouter } from "../modules/applications/applications.routes";
 import { ApplicationService } from "../modules/applications/applications.service";
 import type { ApplicationRepository } from "../modules/applications/applications.types";
+import { BookmarkController } from "../modules/bookmarks/bookmarks.controller";
+import { createBookmarkRouter } from "../modules/bookmarks/bookmarks.routes";
+import { BookmarkService } from "../modules/bookmarks/bookmarks.service";
+import type { BookmarkRepository } from "../modules/bookmarks/bookmarks.types";
 import { CommentController } from "../modules/comments/comments.controller";
 import { createCommentRouter } from "../modules/comments/comments.routes";
 import { CommentService } from "../modules/comments/comments.service";
 import type { CommentRepository } from "../modules/comments/comments.types";
+import { CommunityController } from "../modules/communities/communities.controller";
+import { createCommunityRouter } from "../modules/communities/communities.routes";
+import { CommunityService } from "../modules/communities/communities.service";
+import type { CommunityRepository } from "../modules/communities/communities.types";
 import { CompanyController } from "../modules/companies/companies.controller";
 import { createCompanyRouter } from "../modules/companies/companies.routes";
 import { CompanyService } from "../modules/companies/companies.service";
@@ -51,10 +60,18 @@ import { ProfileController } from "../modules/profiles/profiles.controller";
 import { createProfileRouter } from "../modules/profiles/profiles.routes";
 import { ProfileService } from "../modules/profiles/profiles.service";
 import type { ProfileRepository } from "../modules/profiles/profiles.types";
+import { ProjectController } from "../modules/projects/projects.controller";
+import { createProjectRouter } from "../modules/projects/projects.routes";
+import { ProjectService } from "../modules/projects/projects.service";
+import type { ProjectRepository } from "../modules/projects/projects.types";
 import { ReactionController } from "../modules/reactions/reactions.controller";
 import { createReactionRouter } from "../modules/reactions/reactions.routes";
 import { ReactionService } from "../modules/reactions/reactions.service";
 import type { ReactionRepository } from "../modules/reactions/reactions.types";
+import { SearchController } from "../modules/search/search.controller";
+import { createSearchRouter } from "../modules/search/search.routes";
+import { SearchService } from "../modules/search/search.service";
+import type { SearchRepository } from "../modules/search/search.types";
 import { UploadController } from "../modules/uploads/uploads.controller";
 import { createUploadRouter } from "../modules/uploads/uploads.routes";
 import { UploadService } from "../modules/uploads/uploads.service";
@@ -85,6 +102,10 @@ export interface ApiRouterDeps {
     events: EventRepository;
     courses: CourseRepository;
     moderation: ModerationRepository;
+    bookmarks?: BookmarkRepository;
+    communities?: CommunityRepository;
+    projects?: ProjectRepository;
+    search?: SearchRepository;
   };
 }
 
@@ -118,15 +139,17 @@ export function createApiV1Router(deps: ApiRouterDeps): Router {
     },
   });
 
+  const signedUrlResolver = new SignedUrlResolver(deps.s3Client);
   const notificationService = new NotificationService(
     deps.repositories.notifications,
     deps.repositories.profiles,
     deps.emailDispatcher,
   );
-  const profileService = new ProfileService(deps.repositories.profiles);
+  const profileService = new ProfileService(deps.repositories.profiles, signedUrlResolver);
   const postService = new PostService(
     deps.repositories.posts,
     deps.repositories.profiles,
+    signedUrlResolver,
   );
   const reactionService = new ReactionService(
     deps.repositories.reactions,
@@ -337,6 +360,66 @@ export function createApiV1Router(deps: ApiRouterDeps): Router {
       strictLimiter,
     }),
   );
+
+  if (deps.repositories.bookmarks) {
+    const bookmarkService = new BookmarkService(
+      deps.repositories.bookmarks,
+      deps.repositories.profiles,
+    );
+    router.use(
+      createBookmarkRouter({
+        controller: new BookmarkController(bookmarkService),
+        auth: deps.auth,
+        readLimiter,
+        writeLimiter,
+      }),
+    );
+  }
+
+  if (deps.repositories.communities) {
+    const communityService = new CommunityService(
+      deps.repositories.communities,
+      deps.repositories.profiles,
+      signedUrlResolver,
+    );
+    router.use(
+      createCommunityRouter({
+        controller: new CommunityController(communityService, postService),
+        auth: deps.auth,
+        readLimiter,
+        writeLimiter,
+      }),
+    );
+  }
+
+  if (deps.repositories.projects) {
+    const projectService = new ProjectService(
+      deps.repositories.projects,
+      deps.repositories.profiles,
+    );
+    router.use(
+      createProjectRouter({
+        controller: new ProjectController(projectService),
+        auth: deps.auth,
+        readLimiter,
+        writeLimiter,
+      }),
+    );
+  }
+
+  if (deps.repositories.search) {
+    const searchService = new SearchService(
+      deps.repositories.search,
+      deps.repositories.profiles,
+    );
+    router.use(
+      createSearchRouter({
+        controller: new SearchController(searchService),
+        auth: deps.auth,
+        readLimiter,
+      }),
+    );
+  }
 
   return router;
 }

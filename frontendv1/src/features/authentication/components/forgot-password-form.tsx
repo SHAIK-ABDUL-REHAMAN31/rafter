@@ -67,7 +67,7 @@ export function ForgotPasswordForm() {
                 placeholder="Email address"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="w-full rounded-2xl border border-[#E5E9E6] bg-[#F7F8F7] px-4 py-3.5 text-sm text-[#171A18] placeholder:text-[#747C76] transition-colors focus:border-[#171A18] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#B7F34A]"
+                className="w-full rounded-none border border-[#DCE2DE] bg-[#F7F8F7] px-4 py-3 text-[14px] text-[#171A18] placeholder:text-[#747C76] transition-[border-color,background-color] duration-150 focus:border-[#171A18] focus:bg-white focus:outline-none"
               />
             </div>
 
@@ -75,7 +75,7 @@ export function ForgotPasswordForm() {
               <p
                 role="alert"
                 aria-live="polite"
-                className="rounded-xl border border-[#D95757]/25 bg-[#D95757]/10 px-3.5 py-2.5 text-xs font-medium text-[#B93838]"
+                className="rounded-none border-l-2 border-[#D95757] bg-[#FFEFE8] px-3.5 py-2.5 text-[12px] font-normal text-[#171A18]"
               >
                 {error}
               </p>
@@ -84,7 +84,7 @@ export function ForgotPasswordForm() {
             <button
               type="submit"
               disabled={loading}
-              className="mt-1 inline-flex w-full items-center justify-center rounded-2xl bg-[#B7F34A] px-6 py-3.5 text-sm font-semibold text-[#171A18] shadow-xs transition-all hover:bg-[#A5E83A] disabled:opacity-60"
+              className="mt-1 inline-flex w-full items-center justify-center rounded-none bg-[#B7F34A] px-6 py-3 text-[14px] font-normal text-[#171A18] transition-[background-color] duration-150 hover:bg-[#A5E83A] disabled:opacity-60"
             >
               {loading ? "Sending..." : "Send Reset Link"}
             </button>
@@ -92,20 +92,20 @@ export function ForgotPasswordForm() {
         </>
       ) : (
         <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F0FBD9] text-[#279A54]">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-none border border-[#DCEFB4] bg-[#F0FBD9] text-[#279A54]">
             <CheckCircleIcon className="h-6 w-6" />
           </div>
-          <h1 className="mt-4 text-2xl font-semibold tracking-tight text-[#171A18]">
+          <h1 className="mt-4 text-[22px] font-semibold tracking-tight text-[#171A18]">
             Check Your Inbox
           </h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#747C76]">
-            If an account exists for <span className="font-medium text-[#171A18]">{email}</span>,
+          <p className="mt-2 text-[13px] leading-relaxed text-[#58605A]">
+            If an account exists for <span className="font-semibold text-[#171A18]">{email}</span>,
             we&apos;ve sent instructions to reset your password.
           </p>
           <button
             type="button"
             onClick={() => setSent(false)}
-            className="mt-6 inline-flex w-full items-center justify-center rounded-2xl border border-[#E5E9E6] bg-white px-6 py-3 text-sm font-semibold text-[#171A18] hover:bg-[#F7F8F7]"
+            className="mt-6 inline-flex w-full items-center justify-center rounded-none border border-[#DCE2DE] bg-white px-6 py-3 text-[14px] font-normal text-[#171A18] hover:bg-[#F7F8F7]"
           >
             Resend Reset Link
           </button>

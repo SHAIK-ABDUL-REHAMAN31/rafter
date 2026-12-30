@@ -87,6 +87,7 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     accessToken,
     headers: customHeaders,
     method = "GET",
+    signal: externalSignal,
     ...rest
   } = options;
 
@@ -106,6 +107,14 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
 
   try {
     const response = await fetch(buildUrl(path, query), {
@@ -153,5 +162,8 @@ export async function apiFetch<T>(path: string, options: ApiFetchOptions = {}): 
     );
   } finally {
     clearTimeout(timeout);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
   }
 }
