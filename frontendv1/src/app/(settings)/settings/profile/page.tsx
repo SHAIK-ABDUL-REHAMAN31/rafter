@@ -7,6 +7,45 @@ import { useS3Upload } from "@/hooks/data/use-s3-upload";
 import { useRafterDemo } from "@/providers/rafter-demo-provider";
 import { useToast } from "@/components/ui/toast";
 
+async function cropSquareAvatar(file: File, size = 400): Promise<File> {
+  if (!file.type.startsWith("image/") || file.type === "image/gif") return file;
+  return new Promise((resolve) => {
+    const img = new Image();
+    const url = URL.createObjectURL(file);
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const side = Math.min(img.width, img.height);
+      const sx = Math.max(0, Math.floor((img.width - side) / 2));
+      const sy = Math.max(0, Math.floor((img.height - side) / 2));
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        resolve(file);
+        return;
+      }
+      ctx.drawImage(img, sx, sy, side, side, 0, 0, size, size);
+      canvas.toBlob(
+        (blob) => {
+          if (!blob) {
+            resolve(file);
+            return;
+          }
+          resolve(new File([blob], "avatar.webp", { type: "image/webp" }));
+        },
+        "image/webp",
+        0.86,
+      );
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      resolve(file);
+    };
+    img.src = url;
+  });
+}
+
 export default function ProfileSettingsPage() {
   const { user, updateUser } = useRafterDemo();
   const { showToast } = useToast();
@@ -21,6 +60,7 @@ export default function ProfileSettingsPage() {
   const [websiteUrl, setWebsiteUrl] = useState("");
   const [skillsText, setSkillsText] = useState((user.skills ?? []).join(", "));
   const [avatarKey, setAvatarKey] = useState<string | null>(null);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [coverKey, setCoverKey] = useState<string | null>(null);
   const [usernameStatus, setUsernameStatus] = useState<"idle" | "checking" | "ok" | "taken">("idle");
   const [saving, setSaving] = useState(false);
@@ -39,6 +79,7 @@ export default function ProfileSettingsPage() {
         setLocation(p.location ?? "");
         setWebsiteUrl(p.websiteUrl ?? "");
         setSkillsText((p.skills ?? []).join(", "));
+        if (p.avatarUrl) setAvatarPreviewUrl(p.avatarUrl);
       })
       .catch(() => {});
     return () => {
@@ -67,16 +108,18 @@ export default function ProfileSettingsPage() {
   ) => {
     if (!file) return;
     try {
+      const prepared = kind === "avatar" ? await cropSquareAvatar(file, 400) : file;
       const uploaded =
         kind === "avatar"
-          ? await avatarUpload.upload(file)
-          : await coverUpload.upload(file);
+          ? await avatarUpload.upload(prepared)
+          : await coverUpload.upload(prepared);
       if (kind === "avatar") {
         setAvatarKey(uploaded.s3Key);
+        if (uploaded.previewUrl) setAvatarPreviewUrl(uploaded.previewUrl);
       } else {
         setCoverKey(uploaded.s3Key);
       }
-      showToast(`${kind === "avatar" ? "Avatar" : "Cover"} uploaded. Click Save to apply.`, "success");
+      showToast(`${kind === "avatar" ? "Avatar cropped & uploaded" : "Cover uploaded"}. Click Save to apply.`, "success");
     } catch (err) {
       showToast(err instanceof Error ? err.message : "Upload failed", "error");
     }
@@ -132,15 +175,29 @@ export default function ProfileSettingsPage() {
         <div className="grid gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="avatar-upload" className="block text-[13px] text-[#171A18]">
-              Profile photo
+              Profile photo (auto-cropped 1:1)
             </label>
-            <input
-              id="avatar-upload"
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              onChange={(e) => void handleFileUpload(e.target.files?.[0], "avatar")}
-              className="mt-1.5 block w-full rounded-none border border-[#DCE2DE] bg-[#F7F8F7] px-2.5 py-2 text-[12px]"
-            />
+            <div className="mt-1.5 flex items-center gap-3">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#DCE2DE] bg-[#171A18] text-[14px] font-semibold text-white">
+                {avatarPreviewUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={avatarPreviewUrl}
+                    alt="Avatar preview"
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  (displayName || "R").charAt(0).toUpperCase()
+                )}
+              </div>
+              <input
+                id="avatar-upload"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => void handleFileUpload(e.target.files?.[0], "avatar")}
+                className="block min-w-0 flex-1 rounded-none border border-[#DCE2DE] bg-[#F7F8F7] px-2.5 py-2 text-[12px]"
+              />
+            </div>
             {avatarUpload.uploading ? (
               <p className="mt-1 text-[12px] text-[#58605A] tabular-nums">
                 Uploading {avatarUpload.progress}%

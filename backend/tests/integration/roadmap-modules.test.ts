@@ -249,4 +249,53 @@ describe("Roadmap modules (bookmarks, communities, projects, search, suggestions
 
     expect(postRes.body.data.media[0].url).toContain(postKey);
   });
+
+  it("supports creating posts with polls and voting/changing votes", async () => {
+    const { app, db } = createTestServer();
+    const alice = db.seedProfile({ id: randomUUID(), username: "alice" });
+    const bob = db.seedProfile({ id: randomUUID(), username: "bob" });
+    const aliceToken = await signTestJwt({ sub: alice.id });
+    const bobToken = await signTestJwt({ sub: bob.id });
+
+    const created = await request(app)
+      .post("/api/v1/posts")
+      .set("Authorization", `Bearer ${aliceToken}`)
+      .send({
+        body: "Best frontend stack in 2027?",
+        poll: {
+          options: ["Next.js", "Remix", "Astro"],
+        },
+      })
+      .expect(201);
+
+    const postId = created.body.data.id;
+    const options = created.body.data.poll.options as Array<{ id: string; label: string }>;
+    expect(options).toHaveLength(3);
+
+    const vote1 = await request(app)
+      .put(`/api/v1/posts/${postId}/poll/vote`)
+      .set("Authorization", `Bearer ${bobToken}`)
+      .send({ optionId: options[0].id })
+      .expect(200);
+    expect(vote1.body.data.totalVotes).toBe(1);
+    expect(vote1.body.data.viewerVoteOptionId).toBe(options[0].id);
+
+    // Changing vote replaces previous vote instead of double-counting
+    const vote2 = await request(app)
+      .put(`/api/v1/posts/${postId}/poll/vote`)
+      .set("Authorization", `Bearer ${bobToken}`)
+      .send({ optionId: options[2].id })
+      .expect(200);
+    expect(vote2.body.data.totalVotes).toBe(1);
+    expect(vote2.body.data.viewerVoteOptionId).toBe(options[2].id);
+    expect(vote2.body.data.options[0].voteCount).toBe(0);
+    expect(vote2.body.data.options[2].voteCount).toBe(1);
+
+    // Rejects unknown option ID
+    await request(app)
+      .put(`/api/v1/posts/${postId}/poll/vote`)
+      .set("Authorization", `Bearer ${bobToken}`)
+      .send({ optionId: randomUUID() })
+      .expect(400);
+  });
 });

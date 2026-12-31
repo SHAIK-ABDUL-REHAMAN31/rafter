@@ -18,6 +18,21 @@ export interface PostAuthorSummary {
   isVerified?: boolean;
 }
 
+export interface PollOptionDto {
+  id: string;
+  label: string;
+  sortOrder: number;
+  voteCount: number;
+}
+
+export interface PollDto {
+  id: string;
+  endsAt: string | null;
+  totalVotes: number;
+  viewerVoteOptionId: string | null;
+  options: PollOptionDto[];
+}
+
 export interface PostRecord {
   id: string;
   authorId: string;
@@ -29,6 +44,7 @@ export interface PostRecord {
   deletedAt: Date | null;
   author: PostAuthorSummary;
   media: PostMediaItem[];
+  poll: PollDto | null;
   reactionCounts: Record<ReactionType, number>;
   totalReactions: number;
   commentCount: number;
@@ -49,6 +65,7 @@ export interface PostDto {
     mediaType: string;
     sizeBytes: number;
   }>;
+  poll: PollDto | null;
   reactionCounts: Record<ReactionType, number>;
   totalReactions: number;
   commentCount: number;
@@ -63,11 +80,17 @@ export interface CreatePostMediaInput {
   sizeBytes: number;
 }
 
+export interface CreatePostPollInput {
+  options: string[];
+  endsAt?: string | null;
+}
+
 export interface CreatePostInput {
   body: string;
   visibility: PostVisibility;
   communityId?: string | null;
   media?: CreatePostMediaInput[];
+  poll?: CreatePostPollInput;
 }
 
 export interface UpdatePostInput {
@@ -99,4 +122,5 @@ export interface PostRepository {
   softDeletePost(postId: string): Promise<void>;
   listFeed(options: FeedQueryOptions): Promise<PostRecord[]>;
   listProfilePosts(options: ProfilePostsQueryOptions): Promise<PostRecord[]>;
+  votePoll(postId: string, userId: string, optionId: string): Promise<PollDto>;
 }

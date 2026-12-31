@@ -60,6 +60,7 @@ export interface DemoPostPoll {
   question?: string;
   options: { id: string; label: string; votes: number }[];
   endsLabel: string;
+  viewerVoteOptionId?: string | null;
 }
 
 export interface DemoPostLinkPreview {

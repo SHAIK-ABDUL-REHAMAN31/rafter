@@ -1,6 +1,6 @@
 # RAFTER — Complete Remaining Work & Implementation Blueprint
 
-> **Last Audited:** December 30, 2026  
+> **Last Audited:** January 1, 2027 *(Code-level MVP items complete — only manual console/security/domain items & post-MVP Marketplace/E2E remain)*  
 > **Live Frontend (Vercel):** `https://rafter-xi.vercel.app`  
 > **Live Backend (AWS ECS on EC2, Mumbai `ap-south-1`):** `http://13.235.134.114` *(proxied over HTTPS via Vercel `/api/v1/*`)*  
 > **Database & Auth:** Supabase PostgreSQL (`eu-west-1` Session Pooler) + Supabase Auth  
@@ -28,18 +28,19 @@ This document is the single source of truth for **every remaining feature, bug, 
 ### ❌ Remaining / Pending (High-Level Summary)
 | Area | Current State | Priority |
 |---|---|---|
-| **Commit & Push New UI** | 21 modified + 2 untracked (`DESIGN.md`, `components/social/`) | **P0 — Immediate** |
-| **Unbuilt Dynamic & Settings Sub-Routes** | Links exist in UI → **404 right now** (10+ routes) | **P0 — Critical** |
-| **Live Backend Wiring (Remove Mock Data)** | Only 6 calls exist in `rafter-demo-provider.tsx`; 14 files still import `mock-data/rafter-data.ts` | **P0 — Critical** |
-| **S3 Image/File Uploads (Frontend → S3 → DB)** | Backend presign/complete/download/delete ready; **zero frontend integration** | **P1 — High** |
-| **Real Comment Section & Replies** | Backend `/posts/:postId/comments` ready; frontend uses local ephemeral state | **P1 — High** |
-| **Real-Time Chat & Connections** | No Supabase Realtime / WebSocket client anywhere; `messages/page.tsx` uses mock state | **P1 — High** |
-| **Unified Search (`?q=` + Backend)** | `backend/src/modules/search` is empty; `search/page.tsx` ignores URL `?q=` | **P1 — High** |
-| **Missing Backend Modules** | `communities`, `projects`, `marketplace`, `bookmarks`, `search`, `payments`, `subscriptions`, `reviews`, `analytics` have **0 `.ts` files** | **P1–P2** |
-| **Auth/Onboarding Sharp UI Audit** | Still need sharp `0px` / anti-AI-slop pass matching `DESIGN.md` | **P2 — Medium** |
-| **UX Polish, Animations & Accessibility** | Skeletons, error states, toast system, optimistic rollbacks, focus traps, virtualized feed, keyboard shortcuts | **P2 — Medium** |
-| **Admin App (`admin/`)** | Scaffold only (`.gitkeep` files) | **P2 — Medium** |
-| **Security & Custom Domain HTTPS** | Rotate previously shared DB/OAuth secrets, buy domain, Elastic IP + Certbot HTTPS, SES prod access, GitHub OAuth | **P1 — Pre-Launch** |
+| **Commit & Push New UI** | ✅ Live (`3751433`, fast CI/CD `f64065d`, quiet Dependabot `f2f64fa`) | **Done** |
+| **Unbuilt Dynamic & Settings Sub-Routes** | ✅ All 14 detail, profile, post, auth & settings routes built | **Done** |
+| **Backend Roadmap Modules (`bookmarks`, `communities`, `projects`, `search`, `suggestions`, `polls`, signed S3 GET URLs)** | ✅ All implemented & tested (`38/38` tests passing) | **Done** |
+| **S3 Multi-Image Upload, 1:1 Avatar Crop & Lightbox** | ✅ Implemented (`useS3Upload`, up to 4 images, progress bar, drag/drop/paste, resume upload) | **Done** |
+| **Real Comment Section & Replies** | ✅ Implemented (`CommentSection` w/ 1-level replies, edit/delete, pagination) | **Done** |
+| **Real-Time Chat, Typing, Presence & Notifications** | ✅ Implemented (`useRealtimeNotifications`, `useRealtimeConversation`, `useRealtimePresence`, SQL RLS applied) | **Done** |
+| **Unified Search (`?q=` + `Ctrl+K` Quick Search)** | ✅ Implemented & debounced | **Done** |
+| **Admin Moderation Console (`/admin`)** | ✅ Implemented (role-gated Reports Queue & Audit Log) | **Done** |
+| **Auth/Onboarding Sharp `0px` UI & Error Boundaries** | ✅ Audited & clean (`0` banned classes) | **Done** |
+| **Mock-Data Fallback Removal** | 🟡 Optional fallback remains for offline/unseeded tables until live seed data exists | **P2 — Low** |
+| **Marketplace / Payments / Subscriptions / Reviews** | ⏳ Deferred post-MVP | **P3 — Post-MVP** |
+| **Playwright E2E Tests** | ⏳ Optional automated browser suite | **P2 — Medium** |
+| **Security & Custom Domain HTTPS** | Rotate previously shared DB/OAuth secrets, Root MFA, S3 cleanup cron, custom domain + Elastic IP + Certbot + SES prod + GitHub OAuth | **P1 — Pre-Launch (Manual)** |
 
 ---
 

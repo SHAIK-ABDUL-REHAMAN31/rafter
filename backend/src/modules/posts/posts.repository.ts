@@ -1,7 +1,9 @@
 import { PostVisibility, ReactionType, type Prisma, type PrismaClient } from "@prisma/client";
+import { Errors } from "../../utils/errors";
 import type {
   CreatePostInput,
   FeedQueryOptions,
+  PollDto,
   PostRecord,
   PostRepository,
   ProfilePostsQueryOptions,
@@ -38,8 +40,41 @@ type PostQueryRow = Prisma.PostGetPayload<{
       where: { deletedAt: null };
       select: { id: true };
     };
+    poll: {
+      include: {
+        options: { orderBy: { sortOrder: "asc" } };
+        votes: { select: { userId: true; optionId: true } };
+      };
+    };
   };
 }>;
+
+function mapPoll(
+  poll: PostQueryRow["poll"],
+  viewerId?: string,
+): PollDto | null {
+  if (!poll) return null;
+  const voteCounts = new Map<string, number>();
+  let viewerVoteOptionId: string | null = null;
+  for (const vote of poll.votes) {
+    voteCounts.set(vote.optionId, (voteCounts.get(vote.optionId) ?? 0) + 1);
+    if (viewerId && vote.userId === viewerId) {
+      viewerVoteOptionId = vote.optionId;
+    }
+  }
+  return {
+    id: poll.id,
+    endsAt: poll.endsAt ? poll.endsAt.toISOString() : null,
+    totalVotes: poll.votes.length,
+    viewerVoteOptionId,
+    options: poll.options.map((opt) => ({
+      id: opt.id,
+      label: opt.label,
+      sortOrder: opt.sortOrder,
+      voteCount: voteCounts.get(opt.id) ?? 0,
+    })),
+  };
+}
 
 function mapPostRow(row: PostQueryRow, viewerId?: string): PostRecord {
   const counts: Record<ReactionType, number> = { ...EMPTY_REACTIONS };
@@ -69,6 +104,7 @@ function mapPostRow(row: PostQueryRow, viewerId?: string): PostRecord {
       sizeBytes: Number(m.sizeBytes),
       createdAt: m.createdAt,
     })),
+    poll: mapPoll(row.poll, viewerId),
     reactionCounts: counts,
     totalReactions: row.reactions.length,
     commentCount: row.comments.length,
@@ -98,6 +134,12 @@ const POST_INCLUDE = {
     where: { deletedAt: null },
     select: { id: true },
   },
+  poll: {
+    include: {
+      options: { orderBy: { sortOrder: "asc" as const } },
+      votes: { select: { userId: true, optionId: true } },
+    },
+  },
 } satisfies Prisma.PostInclude;
 
 export class PrismaPostRepository implements PostRepository {
@@ -120,6 +162,21 @@ export class PrismaPostRepository implements PostRepository {
                     mediaType: m.mediaType,
                     sizeBytes: BigInt(m.sizeBytes),
                   })),
+                },
+              }
+            : {}),
+          ...(input.poll && input.poll.options.length >= 2
+            ? {
+                poll: {
+                  create: {
+                    endsAt: input.poll.endsAt ? new Date(input.poll.endsAt) : null,
+                    options: {
+                      create: input.poll.options.map((label, idx) => ({
+                        label,
+                        sortOrder: idx,
+                      })),
+                    },
+                  },
                 },
               }
             : {}),
@@ -240,5 +297,36 @@ export class PrismaPostRepository implements PostRepository {
     });
 
     return rows.map((row) => mapPostRow(row, viewerId));
+  }
+
+  async votePoll(postId: string, userId: string, optionId: string): Promise<PollDto> {
+    const poll = await this.prisma.poll.findUnique({
+      where: { postId },
+      include: { options: { orderBy: { sortOrder: "asc" } } },
+    });
+    if (!poll) {
+      throw Errors.notFound("This post does not have a poll");
+    }
+    if (poll.endsAt && poll.endsAt.getTime() < Date.now()) {
+      throw Errors.badRequest("This poll has ended");
+    }
+    if (!poll.options.some((opt) => opt.id === optionId)) {
+      throw Errors.badRequest("Invalid poll option");
+    }
+
+    await this.prisma.pollVote.upsert({
+      where: { pollId_userId: { pollId: poll.id, userId } },
+      create: { pollId: poll.id, userId, optionId },
+      update: { optionId },
+    });
+
+    const refreshed = await this.prisma.poll.findUniqueOrThrow({
+      where: { id: poll.id },
+      include: {
+        options: { orderBy: { sortOrder: "asc" } },
+        votes: { select: { userId: true, optionId: true } },
+      },
+    });
+    return mapPoll(refreshed, userId)!;
   }
 }

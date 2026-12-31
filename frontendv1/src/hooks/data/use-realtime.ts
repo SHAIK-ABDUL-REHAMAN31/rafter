@@ -133,3 +133,45 @@ export function useRealtimeConversation(
 
   return { typingUserIds, sendTyping };
 }
+
+/**
+ * Tracks online user IDs via Supabase Realtime Presence (zero database writes).
+ * Safely degrades to an empty list if Realtime is unavailable.
+ */
+export function useRealtimePresence(
+  channelName: string,
+  userId: string | null | undefined,
+): string[] {
+  const [onlineUserIds, setOnlineUserIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    if (!userId) return;
+    const supabase = createSupabaseBrowserClient();
+    if (!supabase) return;
+
+    const channel = supabase.channel(channelName, {
+      config: { presence: { key: userId } },
+    });
+
+    const syncOnlineUsers = () => {
+      const state = channel.presenceState();
+      setOnlineUserIds(Object.keys(state));
+    };
+
+    channel
+      .on("presence", { event: "sync" }, syncOnlineUsers)
+      .on("presence", { event: "join" }, syncOnlineUsers)
+      .on("presence", { event: "leave" }, syncOnlineUsers)
+      .subscribe(async (status) => {
+        if (status === "SUBSCRIBED") {
+          await channel.track({ userId, onlineAt: new Date().toISOString() });
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [channelName, userId]);
+
+  return onlineUserIds;
+}

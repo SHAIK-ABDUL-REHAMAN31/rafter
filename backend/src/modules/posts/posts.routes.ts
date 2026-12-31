@@ -8,6 +8,7 @@ import {
   createPostSchema,
   postIdParamSchema,
   updatePostSchema,
+  votePollSchema,
 } from "./posts.schemas";
 
 export interface PostRouterDeps {
@@ -58,6 +59,14 @@ export function createPostRouter(deps: PostRouterDeps): Router {
     deps.writeLimiter,
     validateRequest({ params: postIdParamSchema }),
     asyncHandler(deps.controller.deletePost),
+  );
+
+  router.put(
+    "/posts/:postId/poll/vote",
+    deps.auth.requireAuth,
+    deps.writeLimiter,
+    validateRequest({ params: postIdParamSchema, body: votePollSchema }),
+    asyncHandler(deps.controller.votePoll),
   );
 
   return router;

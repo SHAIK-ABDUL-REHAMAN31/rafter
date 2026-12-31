@@ -16,6 +16,7 @@ import {
 import type { ProfileRepository } from "../profiles/profiles.types";
 import type {
   CreatePostInput,
+  PollDto,
   PostDto,
   PostRecord,
   PostRepository,
@@ -44,6 +45,7 @@ export function toPostDto(
       mediaType: m.mediaType,
       sizeBytes: m.sizeBytes,
     })),
+    poll: post.poll,
     reactionCounts: post.reactionCounts,
     totalReactions: post.totalReactions,
     commentCount: post.commentCount,
@@ -156,6 +158,16 @@ export class PostService {
 
     requireResourceOwner(user, existing.authorId, true);
     await this.postRepo.softDeletePost(postId);
+  }
+
+  async votePoll(
+    postId: string,
+    authUser: AuthenticatedUser | undefined,
+    optionId: string,
+  ): Promise<PollDto> {
+    const user = requireAuthenticatedUser(authUser);
+    await this.assertPostAccessible(postId, user);
+    return this.postRepo.votePoll(postId, user.id, optionId);
   }
 
   async getFeed(

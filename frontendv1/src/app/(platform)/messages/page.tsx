@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/toast";
 import { useS3Upload } from "@/hooks/data/use-s3-upload";
 import {
   useRealtimeConversation,
+  useRealtimePresence,
   type RealtimeMessagePayload,
 } from "@/hooks/data/use-realtime";
 import {
@@ -147,6 +148,8 @@ function MessagesContent() {
     userId,
     handleRealtimeInsert,
   );
+  const onlineUserIds = useRealtimePresence("rafter-online", userId);
+  const onlineSet = new Set(onlineUserIds);
 
   const sidebarItems = usingRemote
     ? remoteConversations.map((c) => {
@@ -157,7 +160,7 @@ function MessagesContent() {
           subtitle: peer?.username ? `@${peer.username}` : "Direct message",
           preview: c.lastMessage?.body ?? "No messages yet",
           unread: 0,
-          online: false,
+          online: Boolean(peer && onlineSet.has(peer.id)),
         };
       })
     : demoConversations.map((c) => ({

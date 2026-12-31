@@ -38,6 +38,16 @@ const postMediaSchema = z
   })
   .strict();
 
+const createPollSchema = z
+  .object({
+    options: z
+      .array(safePlainText(1, 80, "pollOption"))
+      .min(2, "Poll must have at least 2 options")
+      .max(4, "Poll cannot have more than 4 options"),
+    endsAt: z.string().datetime().nullable().optional(),
+  })
+  .strict();
+
 export const createPostSchema = z
   .object({
     body: safePlainText(1, 3000, "body"),
@@ -47,6 +57,13 @@ export const createPostSchema = z
       .array(postMediaSchema)
       .max(MAX_MEDIA_ATTACHMENTS, `Cannot attach more than ${MAX_MEDIA_ATTACHMENTS} items`)
       .optional(),
+    poll: createPollSchema.optional(),
+  })
+  .strict();
+
+export const votePollSchema = z
+  .object({
+    optionId: z.string().uuid("optionId must be a valid UUID"),
   })
   .strict();
 

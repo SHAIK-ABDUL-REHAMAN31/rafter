@@ -19,6 +19,7 @@ import type {
   NotificationDto,
   PaginatedResponse,
   PaginationParams,
+  PollDto,
   PostDto,
   PostVisibility,
   PresignUploadResponse,
@@ -104,6 +105,11 @@ export const rafterApi = {
       apiFetch<void>(`/posts/${encodeURIComponent(postId)}/reaction`, {
         method: "DELETE",
       }),
+    votePoll: (postId: string, optionId: string) =>
+      apiFetch<ApiItemResponse<PollDto>>(
+        `/posts/${encodeURIComponent(postId)}/poll/vote`,
+        { method: "PUT", body: { optionId } },
+      ),
   },
 
   comments: {

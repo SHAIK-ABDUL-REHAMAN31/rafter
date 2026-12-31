@@ -114,6 +114,21 @@ export interface PostAuthorSummary {
   isVerified?: boolean;
 }
 
+export interface PollOptionDto {
+  id: string;
+  label: string;
+  sortOrder: number;
+  voteCount: number;
+}
+
+export interface PollDto {
+  id: string;
+  endsAt: string | null;
+  totalVotes: number;
+  viewerVoteOptionId: string | null;
+  options: PollOptionDto[];
+}
+
 export interface PostDto {
   id: string;
   authorId: string;
@@ -128,6 +143,7 @@ export interface PostDto {
     mediaType: string;
     sizeBytes: number;
   }>;
+  poll: PollDto | null;
   reactionCounts: Record<ReactionType, number>;
   totalReactions: number;
   commentCount: number;
@@ -145,6 +161,10 @@ export interface CreatePostPayload {
     mediaType: string;
     sizeBytes: number;
   }>;
+  poll?: {
+    options: string[];
+    endsAt?: string | null;
+  };
 }
 
 export interface CommentAuthorSummary {

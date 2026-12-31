@@ -20,6 +20,15 @@ const GIF_OPTIONS = [
   { label: "Deep focus", src: "/illustrations/slide-learn.jpg", alt: "Focused learning session" },
 ];
 
+const MAX_IMAGES = 4;
+
+interface AttachmentPreview {
+  id: string;
+  src: string;
+  alt: string;
+  upload?: { s3Key: string; mediaType: string; sizeBytes: number };
+}
+
 interface PostComposerProps {
   onPublished?: () => void;
   placeholder?: string;
@@ -38,10 +47,7 @@ export function PostComposer({
   const [focused, setFocused] = useState(false);
   const [body, setBody] = useState("");
   const [kind, setKind] = useState<DemoPostKind>("post");
-  const [imagePreview, setImagePreview] = useState<{ src: string; alt: string } | null>(null);
-  const [uploadedMedia, setUploadedMedia] = useState<
-    Array<{ s3Key: string; mediaType: string; sizeBytes: number }>
-  >([]);
+  const [attachments, setAttachments] = useState<AttachmentPreview[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isPortraitPreview, setIsPortraitPreview] = useState(false);
   const [showGifPicker, setShowGifPicker] = useState(false);
@@ -52,14 +58,13 @@ export function PostComposer({
   const [linkUrl, setLinkUrl] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const expanded = focused || Boolean(body || imagePreview || showPoll || showLinkInput);
+  const expanded = focused || Boolean(body || attachments.length > 0 || showPoll || showLinkInput);
   const canSubmit = body.trim().length > 0;
 
   function resetComposer() {
     setBody("");
     setKind("post");
-    setImagePreview(null);
-    setUploadedMedia([]);
+    setAttachments([]);
     setIsPortraitPreview(false);
     setShowGifPicker(false);
     setShowEmojiPicker(false);
@@ -71,36 +76,61 @@ export function PostComposer({
     setFocused(false);
   }
 
-  async function processImageFile(file: File) {
-    if (!file.type.startsWith("image/")) {
-      setError("Only image files (PNG, JPG, WebP, GIF) are supported.");
+  async function processImageFiles(fileList: File[]) {
+    const remainingSlots = MAX_IMAGES - attachments.length;
+    if (remainingSlots <= 0) {
+      setError(`You can attach up to ${MAX_IMAGES} images per post.`);
       return;
     }
-    setError(null);
-    setIsPortraitPreview(false);
-    const localUrl = URL.createObjectURL(file);
-    setImagePreview({ src: localUrl, alt: file.name });
-    setShowGifPicker(false);
 
-    if (apiStatus === "connected") {
-      try {
-        const result = await s3Upload.upload(file);
-        setUploadedMedia([
-          {
-            s3Key: result.s3Key,
-            mediaType: result.mimeType,
-            sizeBytes: result.sizeBytes,
-          },
-        ]);
-      } catch {
-        setError("Image kept locally — S3 upload unavailable right now.");
+    const candidates = fileList.slice(0, remainingSlots);
+    for (const file of candidates) {
+      if (!file.type.startsWith("image/")) {
+        setError("Only image files (PNG, JPG, WebP, GIF) are supported.");
+        continue;
+      }
+      setError(null);
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      const localUrl = URL.createObjectURL(file);
+      setAttachments((prev) => [...prev, { id, src: localUrl, alt: file.name }]);
+      setShowGifPicker(false);
+
+      if (apiStatus === "connected") {
+        try {
+          const result = await s3Upload.upload(file);
+          setAttachments((prev) =>
+            prev.map((item) =>
+              item.id === id
+                ? {
+                    ...item,
+                    upload: {
+                      s3Key: result.s3Key,
+                      mediaType: result.mimeType,
+                      sizeBytes: result.sizeBytes,
+                    },
+                  }
+                : item,
+            ),
+          );
+        } catch {
+          setError("Image kept locally — S3 upload unavailable right now.");
+        }
       }
     }
   }
 
+  function removeAttachment(id: string) {
+    setAttachments((prev) => {
+      const next = prev.filter((item) => item.id !== id);
+      if (next.length !== 1) setIsPortraitPreview(false);
+      return next;
+    });
+  }
+
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    if (file) void processImageFile(file);
+    const files = event.target.files ? Array.from(event.target.files) : [];
+    event.target.value = "";
+    if (files.length > 0) void processImageFiles(files);
   }
 
   function parseLinkPreview(rawUrl: string): DemoPostLinkPreview | undefined {
@@ -163,10 +193,15 @@ export function PostComposer({
       {
         tag: tagMap[kind],
         kind,
-        images: imagePreview ? [imagePreview] : undefined,
+        images:
+          attachments.length > 0
+            ? attachments.map((item) => ({ src: item.src, alt: item.alt }))
+            : undefined,
         linkPreview,
         poll,
-        mediaUploads: uploadedMedia,
+        mediaUploads: attachments
+          .map((item) => item.upload)
+          .filter((u): u is NonNullable<AttachmentPreview["upload"]> => Boolean(u)),
       },
     );
 
@@ -185,8 +220,8 @@ export function PostComposer({
       onDrop={(e) => {
         e.preventDefault();
         setIsDragging(false);
-        const file = e.dataTransfer.files?.[0];
-        if (file) void processImageFile(file);
+        const files = Array.from(e.dataTransfer.files);
+        if (files.length > 0) void processImageFiles(files);
       }}
       className={`border-b border-[#E5E9E6] transition-[background-color] duration-150 ${
         isDragging ? "bg-[#F0FBD9]" : "bg-white"
@@ -201,10 +236,10 @@ export function PostComposer({
             value={body}
             onFocus={() => setFocused(true)}
             onPaste={(e) => {
-              const file = Array.from(e.clipboardData.files).find((f) =>
+              const files = Array.from(e.clipboardData.files).filter((f) =>
                 f.type.startsWith("image/"),
               );
-              if (file) void processImageFile(file);
+              if (files.length > 0) void processImageFiles(files);
             }}
             onChange={(e) => {
               setBody(e.target.value);
@@ -235,8 +270,15 @@ export function PostComposer({
                     key={gif.label}
                     type="button"
                     onClick={() => {
+                      if (attachments.length >= MAX_IMAGES) {
+                        setError(`You can attach up to ${MAX_IMAGES} images per post.`);
+                        return;
+                      }
                       setIsPortraitPreview(false);
-                      setImagePreview({ src: gif.src, alt: gif.alt });
+                      setAttachments((prev) => [
+                        ...prev,
+                        { id: `gif-${Date.now()}`, src: gif.src, alt: gif.alt },
+                      ]);
                       setShowGifPicker(false);
                     }}
                     className="overflow-hidden rounded-none border border-[#E5E9E6] bg-white text-left transition-[border-color] duration-150 hover:border-[#C5CEC8]"
@@ -348,8 +390,8 @@ export function PostComposer({
         </div>
       </div>
 
-      {/* Edge-to-edge sharp image preview (zero side padding, zero border radius) */}
-      {imagePreview && (
+      {/* Edge-to-edge sharp image preview (single smart image or 2x2 grid up to 4) */}
+      {attachments.length === 1 && (
         <div
           className={`relative mt-3 w-full overflow-hidden border-y border-[#E5E9E6] bg-[#F7F8F7] ${
             isPortraitPreview ? "flex justify-center" : ""
@@ -357,8 +399,8 @@ export function PostComposer({
         >
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={imagePreview.src}
-            alt={imagePreview.alt}
+            src={attachments[0].src}
+            alt={attachments[0].alt}
             onLoad={(event) => {
               const img = event.currentTarget;
               if (img.naturalWidth > 0 && img.naturalHeight / img.naturalWidth > 1.15) {
@@ -373,16 +415,43 @@ export function PostComposer({
           />
           <button
             type="button"
-            onClick={() => {
-              setImagePreview(null);
-              setUploadedMedia([]);
-              setIsPortraitPreview(false);
-            }}
+            onClick={() => removeAttachment(attachments[0].id)}
             aria-label="Remove attachment"
             className="absolute right-2.5 top-2.5 inline-flex h-8 w-8 items-center justify-center rounded-none bg-[#171A18] text-white transition-[background-color] duration-150 hover:bg-[#252A27]"
           >
             <XIcon className="h-4 w-4" />
           </button>
+          {s3Upload.uploading ? (
+            <div className="absolute inset-x-0 bottom-0 h-1 bg-[#EEF1EF]">
+              <div
+                className="h-full bg-[#B7F34A] transition-[width] duration-150"
+                style={{ width: `${s3Upload.progress}%` }}
+              />
+            </div>
+          ) : null}
+        </div>
+      )}
+
+      {attachments.length > 1 && (
+        <div className="relative mt-3 grid w-full grid-cols-2 gap-[2px] border-y border-[#E5E9E6] bg-[#E5E9E6]">
+          {attachments.map((item) => (
+            <div key={item.id} className="relative bg-[#F7F8F7]">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={item.src}
+                alt={item.alt}
+                className="block h-44 w-full rounded-none object-cover sm:h-52"
+              />
+              <button
+                type="button"
+                onClick={() => removeAttachment(item.id)}
+                aria-label={`Remove ${item.alt}`}
+                className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-none bg-[#171A18] text-white hover:bg-[#252A27]"
+              >
+                <XIcon className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          ))}
           {s3Upload.uploading ? (
             <div className="absolute inset-x-0 bottom-0 h-1 bg-[#EEF1EF]">
               <div
@@ -401,6 +470,7 @@ export function PostComposer({
             ref={fileInputRef}
             type="file"
             accept="image/*"
+            multiple
             onChange={handleFileChange}
             className="sr-only"
           />

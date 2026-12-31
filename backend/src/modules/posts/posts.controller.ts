@@ -5,6 +5,7 @@ import type {
   createPostSchema,
   postIdParamSchema,
   updatePostSchema,
+  votePollSchema,
 } from "./posts.schemas";
 import type { PostService } from "./posts.service";
 
@@ -43,5 +44,19 @@ export class PostController {
     const { query } = getValidated<never, typeof paginationQuerySchema>(res);
     const feed = await this.postService.getFeed(req.authUser, query);
     res.status(200).json(feed);
+  };
+
+  votePoll = async (req: Request, res: Response): Promise<void> => {
+    const { params, body } = getValidated<
+      typeof votePollSchema,
+      never,
+      typeof postIdParamSchema
+    >(res);
+    const poll = await this.postService.votePoll(
+      params.postId,
+      req.authUser,
+      body.optionId,
+    );
+    res.status(200).json({ data: poll });
   };
 }

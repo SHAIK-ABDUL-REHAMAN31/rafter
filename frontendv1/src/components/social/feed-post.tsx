@@ -9,6 +9,8 @@ import {
 } from "@/components/ui/platform-icons";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { ImageLightbox } from "@/components/ui/image-lightbox";
+import { useToast } from "@/components/ui/toast";
+import { rafterApi } from "@/lib/api";
 import type { DemoPost } from "@/lib/mock-data/rafter-data";
 import { useRafterDemo } from "@/providers/rafter-demo-provider";
 import { CommentSection } from "./comment-section";
@@ -72,7 +74,11 @@ interface FeedPostProps {
 export function FeedPost({ post }: FeedPostProps) {
   const { apiStatus, userId, user, likedPostIds, toggleLikePost, savedIds, toggleSaved } =
     useRafterDemo();
-  const [selectedVote, setSelectedVote] = useState<string | null>(null);
+  const { showToast } = useToast();
+  const [selectedVote, setSelectedVote] = useState<string | null>(
+    post.poll?.viewerVoteOptionId ?? null,
+  );
+  const [pollState, setPollState] = useState(post.poll ?? null);
   const [replyOpen, setReplyOpen] = useState(false);
   const [replyDraft, setReplyDraft] = useState("");
   const [localReplies, setLocalReplies] = useState<{ id: string; text: string }[]>([]);
@@ -109,9 +115,39 @@ export function FeedPost({ post }: FeedPostProps) {
     return () => window.removeEventListener("resize", measureOverflow);
   }, [captionText, expanded]);
 
-  const totalPollVotes = post.poll
-    ? post.poll.options.reduce((sum, opt) => sum + opt.votes, 0) + (selectedVote ? 1 : 0)
+  const activePoll = pollState ?? post.poll ?? null;
+  const totalPollVotes = activePoll
+    ? activePoll.options.reduce((sum, opt) => sum + opt.votes, 0) +
+      (!pollState && selectedVote && !post.poll?.viewerVoteOptionId ? 1 : 0)
     : 0;
+
+  async function handlePollVote(optionId: string) {
+    if (!activePoll) return;
+    const prevSelected = selectedVote;
+    const prevPoll = pollState;
+    setSelectedVote(optionId);
+
+    if (isBackendPost) {
+      try {
+        const res = await rafterApi.posts.votePoll(post.id, optionId);
+        setPollState({
+          options: res.data.options.map((opt) => ({
+            id: opt.id,
+            label: opt.label,
+            votes: opt.voteCount,
+          })),
+          endsLabel: res.data.endsAt
+            ? `Ends ${new Date(res.data.endsAt).toLocaleDateString()}`
+            : "Open poll",
+          viewerVoteOptionId: res.data.viewerVoteOptionId,
+        });
+      } catch (err) {
+        setSelectedVote(prevSelected);
+        setPollState(prevPoll);
+        showToast(err instanceof Error ? err.message : "Could not record vote", "error");
+      }
+    }
+  }
 
   function handleReplySubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -256,10 +292,12 @@ export function FeedPost({ post }: FeedPostProps) {
       )}
 
       {/* Poll */}
-      {post.poll && (
+      {activePoll && (
         <div className="mt-3 flex flex-col gap-2 px-4 sm:px-5">
-          {post.poll.options.map((opt) => {
-            const count = opt.votes + (selectedVote === opt.id ? 1 : 0);
+          {activePoll.options.map((opt) => {
+            const count =
+              opt.votes +
+              (!pollState && selectedVote === opt.id && !post.poll?.viewerVoteOptionId ? 1 : 0);
             const pct = totalPollVotes > 0 ? Math.round((count / totalPollVotes) * 100) : 0;
             const voted = Boolean(selectedVote);
             const isChoice = selectedVote === opt.id;
@@ -268,7 +306,7 @@ export function FeedPost({ post }: FeedPostProps) {
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setSelectedVote(opt.id)}
+                onClick={() => void handlePollVote(opt.id)}
                 aria-pressed={isChoice}
                 className={`relative flex h-10 items-center justify-between overflow-hidden rounded-none border px-3.5 text-left text-[14px] font-normal transition-[border-color] duration-150 focus-visible:outline-2 focus-visible:outline-[#171A18] ${
                   isChoice
@@ -295,7 +333,7 @@ export function FeedPost({ post }: FeedPostProps) {
             );
           })}
           <p className="mt-0.5 text-[12px] font-normal text-[#747C76] tabular-nums">
-            {totalPollVotes} votes · {post.poll.endsLabel}
+            {totalPollVotes} votes · {activePoll.endsLabel}
           </p>
         </div>
       )}

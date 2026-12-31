@@ -47,6 +47,19 @@ function mapPostDtoToDemo(dto: PostDto): DemoPost {
     images: dto.media
       .filter((m): m is typeof m & { url: string } => Boolean(m.url))
       .map((m) => ({ src: m.url, alt: "Post attachment" })),
+    poll: dto.poll
+      ? {
+          options: dto.poll.options.map((opt) => ({
+            id: opt.id,
+            label: opt.label,
+            votes: opt.voteCount,
+          })),
+          endsLabel: dto.poll.endsAt
+            ? `Ends ${new Date(dto.poll.endsAt).toLocaleDateString()}`
+            : "Open poll",
+          viewerVoteOptionId: dto.poll.viewerVoteOptionId,
+        }
+      : undefined,
     likes: dto.totalReactions,
     comments: dto.commentCount,
     tag: dto.visibility === "PUBLIC" ? "Community" : "Connections",
@@ -335,6 +348,12 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
     setPosts((prev) => [newPost, ...prev]);
 
     if (apiStatus === "connected") {
+      const pollPayload =
+        extras?.poll && extras.poll.options.length >= 2
+          ? {
+              options: extras.poll.options.map((o) => o.label),
+            }
+          : undefined;
       void rafterApi.posts
         .create({
           body: cleanBody,
@@ -342,6 +361,7 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
           ...(extras?.mediaUploads && extras.mediaUploads.length > 0
             ? { media: extras.mediaUploads }
             : {}),
+          ...(pollPayload ? { poll: pollPayload } : {}),
         })
         .then((response) => {
           const created = mapPostDtoToDemo(response.data);
@@ -355,7 +375,7 @@ export function RafterDemoProvider({ children }: { children: React.ReactNode }) 
                         ? created.images
                         : extras?.images,
                     linkPreview: extras?.linkPreview,
-                    poll: extras?.poll,
+                    poll: created.poll ?? extras?.poll,
                   }
                 : post,
             ),

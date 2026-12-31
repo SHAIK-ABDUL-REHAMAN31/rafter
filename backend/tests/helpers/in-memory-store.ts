@@ -91,6 +91,7 @@ import type {
 import type {
   CreatePostInput,
   FeedQueryOptions,
+  PollDto,
   PostRecord,
   PostRepository,
   ProfilePostsQueryOptions,
@@ -207,6 +208,12 @@ interface StoredPost {
     sizeBytes: number;
     createdAt: Date;
   }>;
+  poll?: {
+    id: string;
+    endsAt: Date | null;
+    options: Array<{ id: string; label: string; sortOrder: number }>;
+    votes: Map<string, string>; // userId -> optionId
+  } | null;
 }
 
 interface StoredComment {
@@ -542,8 +549,29 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
       if (c.postId === stored.id && c.deletedAt === null) commentCount += 1;
     }
 
+    let pollDto: PollDto | null = null;
+    if (stored.poll) {
+      const countsByOpt = new Map<string, number>();
+      for (const optId of stored.poll.votes.values()) {
+        countsByOpt.set(optId, (countsByOpt.get(optId) ?? 0) + 1);
+      }
+      pollDto = {
+        id: stored.poll.id,
+        endsAt: stored.poll.endsAt ? stored.poll.endsAt.toISOString() : null,
+        totalVotes: stored.poll.votes.size,
+        viewerVoteOptionId: viewerId ? (stored.poll.votes.get(viewerId) ?? null) : null,
+        options: stored.poll.options.map((opt) => ({
+          id: opt.id,
+          label: opt.label,
+          sortOrder: opt.sortOrder,
+          voteCount: countsByOpt.get(opt.id) ?? 0,
+        })),
+      };
+    }
+
     return {
       ...stored,
+      poll: pollDto,
       author: {
         id: author.id,
         username: author.username,
@@ -577,6 +605,19 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
           sizeBytes: m.sizeBytes,
           createdAt: now,
         })),
+        poll:
+          input.poll && input.poll.options.length >= 2
+            ? {
+                id: randomUUID(),
+                endsAt: input.poll.endsAt ? new Date(input.poll.endsAt) : null,
+                options: input.poll.options.map((label, idx) => ({
+                  id: randomUUID(),
+                  label,
+                  sortOrder: idx,
+                })),
+                votes: new Map<string, string>(),
+              }
+            : null,
       };
       db.posts.set(post.id, post);
       return hydratePost(post, authorId);
@@ -643,6 +684,20 @@ export function createInMemoryRepositories(db: InMemoryDatabase): {
         .slice(0, options.limit + 1);
 
       return all.map((p) => hydratePost(p, options.viewerId));
+    },
+    async votePoll(postId, userId, optionId) {
+      const post = db.posts.get(postId);
+      if (!post || !post.poll) {
+        throw Errors.notFound("This post does not have a poll");
+      }
+      if (post.poll.endsAt && post.poll.endsAt.getTime() < Date.now()) {
+        throw Errors.badRequest("This poll has ended");
+      }
+      if (!post.poll.options.some((opt) => opt.id === optionId)) {
+        throw Errors.badRequest("Invalid poll option");
+      }
+      post.poll.votes.set(userId, optionId);
+      return hydratePost(post, userId).poll!;
     },
   };
 
