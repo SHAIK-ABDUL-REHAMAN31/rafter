@@ -5,7 +5,8 @@ on:
   pull_request:
     paths:
       - "backend/**"
-      - "infrastructure/**"
+      - "infrastructure/ecs/task-definition.ec2.json"
+      - ".github/workflows/backend-deploy.yml"
   push:
     branches:
       - main
@@ -15,8 +16,8 @@ on:
       - ".github/workflows/backend-deploy.yml"
 
 concurrency:
-  group: backend-ci-${{ github.ref }}
-  cancel-in-progress: false
+  group: backend-cicd-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   id-token: write
@@ -30,12 +31,10 @@ env:
   TASK_DEF_TEMPLATE: infrastructure/ecs/task-definition.ec2.json
 
 jobs:
-  ci:
-    name: Quality Checks & Docker Build
+  build-and-deploy:
+    name: Quality Checks, Cached Docker Build & Deploy
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: backend
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
@@ -45,28 +44,51 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      - run: npm ci
-      - run: npm run prisma:generate
-      - name: Security dependency audit (advisory report for production deps)
+      - name: Install dependencies
+        working-directory: backend
+        run: npm ci --prefer-offline
+
+      - name: Generate Prisma client
+        working-directory: backend
+        run: npm run prisma:generate
+
+      - name: Run checks in parallel (typecheck, lint, test, build)
+        working-directory: backend
+        run: |
+          npm run typecheck & PID_TYPE=$!
+          npm run lint & PID_LINT=$!
+          npm test & PID_TEST=$!
+          npm run build & PID_BUILD=$!
+          STATUS=0
+          wait $PID_TYPE || STATUS=1
+          wait $PID_LINT || STATUS=1
+          wait $PID_TEST || STATUS=1
+          wait $PID_BUILD || STATUS=1
+          exit $STATUS
+
+      - name: Security dependency audit (advisory)
+        working-directory: backend
         run: npm audit --omit=dev --audit-level=high
         continue-on-error: true
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm test
-      - run: npm run build
 
-      - name: Verify Docker image builds locally
-        run: docker build -t rafter-backend:ci .
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
-  deploy:
-    name: Push to ECR & Deploy ECS on EC2
-    needs: ci
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
+      # PRs: build once with GHA cache (no push)
+      - name: Verify Docker image (PR only)
+        if: github.event_name == 'pull_request'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: false
+          provenance: false
+          sbom: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
+      # main: authenticate once, build ONCE with GHA cache, push directly to ECR
       - name: Configure AWS credentials via OIDC
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: aws-actions/configure-aws-credentials@v4
         with:
           role-to-assume: ${{ secrets.AWS_GITHUB_DEPLOY_ROLE_ARN }}
@@ -74,30 +96,39 @@ jobs:
 
       - name: Login to Amazon ECR
         id: login-ecr
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build, tag with commit SHA, and push image to ECR
+      - name: Build once with cache and push image to ECR
         id: build-image
-        env:
-          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          IMAGE_TAG: sha-${{ github.sha }}
-        run: |
-          docker build --provenance=false -t "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" ./backend
-          docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
-          echo "image=$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> "$GITHUB_OUTPUT"
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: ./backend
+          push: true
+          provenance: false
+          sbom: false
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
 
       - name: Render ECS task definition
         id: task-def
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: ${{ env.TASK_DEF_TEMPLATE }}
           container-name: rafter-api
-          image: ${{ steps.build-image.outputs.image }}
+          image: ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:sha-${{ github.sha }}
 
       - name: Deploy ECS service and wait for stability
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
         uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ env.ECS_SERVICE }}
           cluster: ${{ env.ECS_CLUSTER }}
           wait-for-service-stability: true
+          wait-for-minutes: 6
